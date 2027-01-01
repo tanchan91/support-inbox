@@ -1,6 +1,6 @@
 # Support Inbox
 
-Hộp thư hỗ trợ khách hàng thời gian thực, AI soạn nháp để nhân viên duyệt. Go + React, chạy bằng Docker Compose. Dự án để học và ứng tuyển vị trí React + Go. Bốn tuần trong lộ trình đã xong.
+Hộp thư hỗ trợ khách hàng thời gian thực, AI soạn nháp để nhân viên duyệt. Go + React, chạy bằng Docker Compose. Dự án để học và ứng tuyển vị trí React + Go. Các mục trong lộ trình đã xong.
 
 Kiến trúc, lý do từng lựa chọn và giới hạn đã biết nằm trong `README.md`. Đọc phần liên quan trước khi sửa:
 

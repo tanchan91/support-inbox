@@ -1,4 +1,4 @@
-# Giám sát (tuần 4)
+# Giám sát
 
 Hợp đồng giữa code, Prometheus và Grafana. Muốn đổi tên số đo thì sửa ở đây trước.
 

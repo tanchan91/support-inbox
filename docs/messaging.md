@@ -1,4 +1,4 @@
-# Hàng đợi và real time (tuần 2)
+# Hàng đợi và real time
 
 Hợp đồng giữa các tiến trình. Muốn đổi thì sửa ở đây trước.
 

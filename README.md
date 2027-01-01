@@ -1,6 +1,6 @@
 # Support Inbox
 
-Hộp thư hỗ trợ khách hàng: tin nhắn của khách đổ vào thành ticket, nhân viên xem và trả lời trên một giao diện. Dự án làm trong 4 tuần; **cả bốn tuần đã xong**: có queue, tự thử lại khi lỗi, cập nhật real time, trả lời khách qua email và web chat, AI soạn nháp câu trả lời từ tài liệu của shop để nhân viên duyệt và tự phân loại ticket, kèm giám sát, load test và test trên trình duyệt thật.
+Hộp thư hỗ trợ khách hàng: tin nhắn của khách đổ vào thành ticket, nhân viên xem và trả lời trên một giao diện. Dự án được xây cùng AI agent (Claude Code), quy ước làm việc cho agent nằm trong [CLAUDE.md](CLAUDE.md). Hiện đã có queue, tự thử lại khi lỗi, cập nhật real time, trả lời khách qua email và web chat, AI soạn nháp câu trả lời từ tài liệu của shop để nhân viên duyệt và tự phân loại ticket, kèm giám sát, load test và test trên trình duyệt thật.
 
 ## Chạy thử
 
@@ -117,7 +117,7 @@ Một mã nguồn Go, một image, năm tiến trình:
 | `internal/metrics` | Số đo đọc từ database và pool; các số đo khác nằm cạnh code của chúng |
 | `internal/auth`, `internal/server`, `internal/app` | Phiên đăng nhập, bảng route, khung khởi động và tắt |
 
-Phần nghiệp vụ trong `inbox` gần như giữ nguyên từ tuần 1: worker gọi đúng hàm mà HTTP handler từng gọi.
+Phần nghiệp vụ trong `inbox` gần như giữ nguyên từ bản đầu: worker gọi đúng hàm mà HTTP handler từng gọi.
 
 Hàng đợi và real time: [docs/messaging.md](docs/messaging.md). Gửi tin, email và web chat: [docs/channels.md](docs/channels.md). AI soạn nháp và đánh giá: [docs/ai.md](docs/ai.md). Giám sát và cảnh báo: [docs/monitoring.md](docs/monitoring.md). Load test: [docs/load-test.md](docs/load-test.md). Hợp đồng API: [docs/api.md](docs/api.md). Đặc tả giao diện: [docs/design.md](docs/design.md).
 
@@ -133,7 +133,7 @@ Hàng đợi và real time: [docs/messaging.md](docs/messaging.md). Gửi tin, e
 
 **Khung chat không nhận diện khách bằng email.** Email do khách tự gõ, nên ai gõ email của người khác sẽ đọc được hội thoại của họ. Mỗi phiên chat có một id ngẫu nhiên nằm trong cookie đã ký, và chỉ id đó quyết định khách được xem gì.
 
-**WebSocket chỉ nhắc "ticket 12 vừa đổi", không gửi nội dung.** Trình duyệt tải lại qua API, nên quyền truy cập và định dạng chỉ có một nơi quyết định, và lỡ một sự kiện không làm sai dữ liệu. Server-Sent Events cũng đủ cho việc một chiều này. Chọn WebSocket vì tuần sau có thể cần hai chiều (ai đang xem, đang gõ) và để học phần khó của nó: xác thực lúc bắt tay, client chậm, nối lại.
+**WebSocket chỉ nhắc "ticket 12 vừa đổi", không gửi nội dung.** Trình duyệt tải lại qua API, nên quyền truy cập và định dạng chỉ có một nơi quyết định, và lỡ một sự kiện không làm sai dữ liệu. Server-Sent Events cũng đủ cho việc một chiều này. Chọn WebSocket vì sau này có thể cần hai chiều (ai đang xem, đang gõ) và để học phần khó của nó: xác thực lúc bắt tay, client chậm, nối lại.
 
 **PostgreSQL cho ticket và người dùng.** Dữ liệu có cấu trúc, cần ràng buộc và truy vấn lọc, sắp xếp. Quy tắc "mỗi khách chỉ có một ticket chưa đóng trên mỗi kênh" là một partial unique index, nên hai tin đến cùng lúc không thể tạo hai ticket. Kiểm tra bằng code (đọc rồi ghi) không ngăn được tình huống này.
 
@@ -155,7 +155,7 @@ Hàng đợi và real time: [docs/messaging.md](docs/messaging.md). Gửi tin, e
 
 **Tìm kiếm bằng `ILIKE`, chưa có index.** Chỉ tìm trong tên, email, tiêu đề và tin cuối, không tìm toàn bộ hội thoại. Với 50.000 ticket, quét tuần tự mất khoảng 0,1 giây (p95), vẫn đủ dùng; khi chậm hơn thì thêm index `pg_trgm`.
 
-**TanStack Query, với polling làm lưới an toàn.** Thư viện lo cache, trạng thái tải, lỗi và tải lại; sự kiện WebSocket chỉ đánh dấu dữ liệu đã cũ. Khi đang nối, polling giãn ra 60 giây. Mất nối thì về 5 giây như tuần 1.
+**TanStack Query, với polling làm lưới an toàn.** Thư viện lo cache, trạng thái tải, lỗi và tải lại; sự kiện WebSocket chỉ đánh dấu dữ liệu đã cũ. Khi đang nối, polling giãn ra 60 giây. Mất nối thì về 5 giây như bản đầu.
 
 **Prometheus tự đến lấy số, thay vì ứng dụng đẩy đi.** Ứng dụng chỉ mở `/metrics` và không cần biết ai đang theo dõi; Prometheus chết thì ứng dụng không hề gì. Việc lấy số không được cũng là một tín hiệu: tiến trình đó đã chết. Độ trễ dùng histogram chứ không dùng trung bình, vì trung bình che mất nhóm khách phải chờ lâu. Nhãn không bao giờ chứa id hay email: mỗi giá trị mới là một chuỗi số liệu mới, và đó là dữ liệu riêng tư.
 
@@ -291,7 +291,7 @@ Chạy ngày 01/01/2027 trên một máy Windows, mỗi dịch vụ một contai
 
 Khi không có sự cố, sự kiện tới WebSocket sau khoảng 7 ms (trung vị của 30 lần) tính từ lúc kênh bắt đầu gửi tin, và tin hiện trên màn hình sau khoảng 0,17 giây. Phần lớn là 150 ms trình duyệt cố ý chờ để gộp sự kiện. Đây là số đo trên một máy, lúc không có tải.
 
-Thử thêm ở tuần 4, trong lúc khách gửi 20 tin/s và nhân viên thao tác 10 lần/s:
+Thử thêm ở giai đoạn đo tải, trong lúc khách gửi 20 tin/s và nhân viên thao tác 10 lần/s:
 
 | Thử | Kết quả |
 |---|---|
@@ -336,7 +336,7 @@ Biết trước và chấp nhận:
 - Tin phải thử lại có thể được ghi sau tin gửi muộn hơn. Thứ tự hiển thị vẫn đúng vì sắp theo lúc `intake` nhận.
 - Ticket bị đóng trong lúc một tin đang chờ thử lại thì tin đó mở ticket mới, mang giờ cũ.
 - Cảnh báo chỉ hiện ở Prometheus và Grafana, chưa gửi đi đâu (chưa nối Alertmanager), nên phải có người mở ra xem.
-- CI chưa từng chạy trên GitHub; các bước của nó mới được chạy trên máy cá nhân.
+- CI chạy trên GitHub Actions khi push và pull request, nhưng chưa có bước deploy.
 - RabbitMQ chạy một node: máy chết hẳn thì mất queue. Quorum queue chỉ thật sự có ích khi chạy từ 3 node.
 - Ticket bị đóng đúng giữa lúc kiểm tra và lúc ghi thì câu trả lời vẫn được lưu vào ticket đã đóng.
 - Đóng rồi mở lại ticket mà chưa có tin mới, sau đó một lần gửi lại đến muộn: ticket chuyển về `pending`.

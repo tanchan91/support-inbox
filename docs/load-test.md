@@ -1,4 +1,4 @@
-# Load test (tuần 4)
+# Load test
 
 Dùng k6, chạy trong container cùng máy với hệ thống, trên một bộ compose riêng để không đụng dữ liệu demo.
 
