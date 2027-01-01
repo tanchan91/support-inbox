@@ -1,0 +1,53 @@
+# See postgres.yaml for why this is a StatefulSet with one replica.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mongo
+spec:
+  serviceName: mongo
+  replicas: 1
+  selector:
+    matchLabels: {app: mongo}
+  template:
+    metadata:
+      labels: {app: mongo}
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      containers:
+        - name: mongo
+          image: mongo:8
+          # Authentication is off, as in compose: only pods in this cluster can reach it.
+          args: [--quiet]
+          ports:
+            - containerPort: 27017
+          volumeMounts:
+            - {name: data, mountPath: /data/db}
+          # A TCP check: starting mongosh every few seconds costs more CPU than the database itself.
+          startupProbe:
+            tcpSocket: {port: 27017}
+            periodSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket: {port: 27017}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 768Mi}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: {storage: 1Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongo
+spec:
+  clusterIP: None
+  selector: {app: mongo}
+  ports:
+    - port: 27017

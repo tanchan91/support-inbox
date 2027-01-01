@@ -323,6 +323,16 @@ Trên 50.000 ticket và 500.000 tin nhắn. Mỗi bộ số chạy cùng kịch 
 
 ![Bảng Grafana trong lúc đo tải và thử sự cố](docs/images/grafana.png)
 
+## Kubernetes
+
+Ngoài Docker Compose, hệ thống có manifest để chạy trên một cluster cục bộ (kind), với dữ liệu riêng ở <http://localhost:3400>:
+
+```powershell
+node k8s/up.mjs
+```
+
+Nói thẳng: ở quy mô này Compose là đủ. Phần này để học những việc Compose không làm: thay phiên bản mà không ngắt khách, ngừng gửi request tới pod chưa sẵn sàng, tự dựng lại pod chết, và quay lại bản cũ. Lý do từng lựa chọn, bài tự thử và giới hạn: [docs/kubernetes.md](docs/kubernetes.md).
+
 ## Giới hạn đã biết
 
 Biết trước và chấp nhận:
@@ -391,4 +401,4 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) chạy song song: unit
 
 Nếu làm tiếp: dùng chung kết quả đếm giữa các trình duyệt, gửi cảnh báo qua Alertmanager, phân quyền, nối một kênh thật (Zalo hoặc Facebook).
 
-Kubernetes để sau, khi đã có nhiều service thật sự cần điều phối.
+Kubernetes được thêm sau cùng để học cách vận hành, không phải vì quy mô này cần tới nó.

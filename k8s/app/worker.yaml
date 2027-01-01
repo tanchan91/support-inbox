@@ -1,0 +1,24 @@
+# No Service and no preStop: a worker fetches its work from RabbitMQ, nobody connects to it. On
+# SIGTERM it stops fetching and finishes the messages it holds.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+spec:
+  # The one to scale when messages pile up: kubectl scale deploy/worker --replicas=4
+  replicas: 2
+  selector:
+    matchLabels: {app: worker}
+  template:
+    metadata:
+      labels: {app: worker}
+    spec:
+      containers:
+        - name: app
+          command: [/worker]
+          env:
+            - {name: WORKER_CONCURRENCY, value: "8"}
+          envFrom:
+            - configMapRef: {name: settings}
+            - secretRef: {name: databases}
+            - secretRef: {name: queue}

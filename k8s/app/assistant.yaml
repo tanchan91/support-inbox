@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: assistant
+spec:
+  # One: each process counts its own calls per minute, so two would double the Gemini limit.
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: assistant}
+  template:
+    metadata:
+      labels: {app: assistant}
+    spec:
+      containers:
+        - name: app
+          command: [/assistant]
+          env:
+            # Never in git. Without this Secret the process runs with drafts turned off.
+            # docs/kubernetes.md shows how to create it.
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef: {name: gemini, key: GEMINI_API_KEY, optional: true}
+            # There is no Ollama in the cluster, so document search uses keywords only.
+            - {name: EMBEDDINGS_URL, value: "http://ollama:11434"}
+          envFrom:
+            - configMapRef: {name: settings}
+            - secretRef: {name: databases}

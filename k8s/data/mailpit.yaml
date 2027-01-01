@@ -1,0 +1,50 @@
+# Fake mail server: it accepts every message and delivers none. Web UI: http://localhost:8425.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mailpit
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: mailpit}
+  template:
+    metadata:
+      labels: {app: mailpit}
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      containers:
+        - name: mailpit
+          image: axllent/mailpit:v1.28
+          env:
+            - {name: MP_MAX_MESSAGES, value: "500"}
+          ports:
+            - {name: smtp, containerPort: 1025}
+            - {name: ui, containerPort: 8025}
+          readinessProbe:
+            httpGet: {path: /readyz, port: ui}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 128Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mailpit
+spec:
+  selector: {app: mailpit}
+  ports:
+    - {name: smtp, port: 1025}
+---
+# Separate from SMTP, which must stay inside the cluster.
+apiVersion: v1
+kind: Service
+metadata:
+  name: mailpit-ui
+spec:
+  type: NodePort
+  selector: {app: mailpit}
+  ports:
+    - {name: ui, port: 8025, targetPort: ui, nodePort: 30425}

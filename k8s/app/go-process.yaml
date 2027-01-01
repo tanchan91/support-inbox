@@ -1,0 +1,50 @@
+# Merged into every Deployment of a Go process. The container is matched by its name, "app".
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: any
+spec:
+  template:
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      # Time to finish the work in progress after SIGTERM, including preStop. Same as in compose.
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: app
+          image: support-inbox-k8s-backend:v1
+          # The image exists only on this machine; k8s/up.mjs loads it into the cluster.
+          imagePullPolicy: Never
+          ports:
+            - {name: http, containerPort: 8080}
+          # A process waits up to 30 seconds for the databases before it opens its port. Until this
+          # probe passes, the other two do not run, so a slow start is not mistaken for a hang.
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          # May this pod receive traffic? /readyz asks the databases.
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 5
+            # /readyz gives up by itself after 2 seconds.
+            timeoutSeconds: 3
+            failureThreshold: 2
+          # Must this pod be restarted? /healthz asks nothing: restarting does not repair a database.
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          # No CPU limit: it would slow a process down even while the machine is idle. Memory has one,
+          # because a leak would otherwise take memory from the databases on the same node.
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {memory: 256Mi}

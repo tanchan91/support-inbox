@@ -1,0 +1,24 @@
+# The five Go processes and nginx.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: support-inbox
+resources:
+  - ../config
+  - api.yaml
+  - intake.yaml
+  - worker.yaml
+  - sender.yaml
+  - assistant.yaml
+  - web.yaml
+
+configMapGenerator:
+  - name: web-upstreams
+    files:
+      - upstreams.conf
+
+# What all Go processes have in common, so that each file shows only what is special about it.
+patches:
+  - path: go-process.yaml
+    target:
+      kind: Deployment
+      name: api|intake|worker|sender|assistant

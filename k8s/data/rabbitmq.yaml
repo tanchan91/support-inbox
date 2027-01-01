@@ -1,0 +1,56 @@
+# RabbitMQ stores its data under the node name, which contains the hostname. A StatefulSet keeps the
+# hostname (rabbitmq-0); under a Deployment every new pod would start with empty queues.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: rabbitmq
+spec:
+  serviceName: rabbitmq
+  replicas: 1
+  selector:
+    matchLabels: {app: rabbitmq}
+  template:
+    metadata:
+      labels: {app: rabbitmq}
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      containers:
+        - name: rabbitmq
+          image: rabbitmq:4-management-alpine
+          ports:
+            - containerPort: 5672
+          env:
+            - {name: RABBITMQ_DEFAULT_USER, value: support}
+          envFrom:
+            - secretRef: {name: rabbitmq-password}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/rabbitmq}
+          # The AMQP port opens at the end of the boot.
+          startupProbe:
+            tcpSocket: {port: 5672}
+            periodSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket: {port: 5672}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 192Mi}
+            limits: {memory: 512Mi}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: {storage: 1Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq
+spec:
+  clusterIP: None
+  selector: {app: rabbitmq}
+  ports:
+    - port: 5672

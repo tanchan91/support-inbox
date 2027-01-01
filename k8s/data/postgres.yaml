@@ -1,0 +1,63 @@
+# A StatefulSet gives the pod a fixed name and its own volume, which it gets back after a restart.
+# replicas must stay 1: a second pod would be a separate empty database, not a replica.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels: {app: postgres}
+  template:
+    metadata:
+      labels: {app: postgres}
+    spec:
+      # Otherwise Kubernetes injects variables such as POSTGRES_PORT=tcp://... for every Service.
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      containers:
+        - name: postgres
+          # Built locally with pgvector and loaded into the cluster by k8s/up.mjs.
+          image: support-inbox-k8s-postgres:v1
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 5432
+          env:
+            - {name: POSTGRES_DB, value: support_inbox}
+            - {name: POSTGRES_USER, value: support}
+          envFrom:
+            - secretRef: {name: postgres-password}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql}
+          # Over TCP: while it initializes, the image runs a temporary server on the socket only.
+          startupProbe:
+            exec: {command: [pg_isready, -h, 127.0.0.1, -U, support, -d, support_inbox]}
+            periodSeconds: 2
+            timeoutSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            exec: {command: [pg_isready, -h, 127.0.0.1, -U, support, -d, support_inbox]}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {memory: 512Mi}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: {storage: 1Gi}
+---
+# Headless: the name resolves straight to the pod, and there is only one.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  clusterIP: None
+  selector: {app: postgres}
+  ports:
+    - port: 5432

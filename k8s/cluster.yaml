@@ -1,0 +1,13 @@
+# Local cluster: kind create cluster --config k8s/cluster.yaml (k8s/up.mjs does this).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: support-inbox
+nodes:
+  - role: control-plane
+    # The digest pins the exact image that kind v0.33.0 was released with.
+    image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+    # The node is a container, so a NodePort must also be published by Docker. Local machine only,
+    # on ports that neither the demo (3000) nor the test stack (3300) uses.
+    extraPortMappings:
+      - {containerPort: 30400, hostPort: 3400, listenAddress: 127.0.0.1}
+      - {containerPort: 30425, hostPort: 8425, listenAddress: 127.0.0.1}

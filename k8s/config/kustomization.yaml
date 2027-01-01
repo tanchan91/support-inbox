@@ -1,0 +1,50 @@
+# Settings shared by data, migrate and app. Kustomize adds a hash of the content to each name, so a
+# changed value gives a new name, and every Deployment using it rolls out again by itself.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: support-inbox
+resources:
+  - namespace.yaml
+
+configMapGenerator:
+  - name: settings
+    literals:
+      - HTTP_ADDR=:8080
+      - MONGO_DATABASE=support_inbox
+      - REDIS_URL=redis://redis:6379/0
+      - COOKIE_SECURE=false
+      - MAIL_FROM=Hỗ trợ <support@example.com>
+      - SMTP_ADDR=mailpit:1025
+      - SMTP_TLS=none
+
+# The same local-only values as compose.yaml, which is why they may be in git. Real secrets must not
+# be: a Secret is only base64, not encrypted. One Secret per purpose, so that each process receives
+# only what it needs; for example intake cannot reach the databases.
+secretGenerator:
+  - name: postgres-password
+    literals:
+      - POSTGRES_PASSWORD=local-only-postgres-password
+  - name: rabbitmq-password
+    literals:
+      - RABBITMQ_DEFAULT_PASS=local-only-rabbitmq-password
+  - name: databases
+    literals:
+      - DATABASE_URL=postgres://support:local-only-postgres-password@postgres:5432/support_inbox?sslmode=disable
+      - MONGO_URI=mongodb://mongo:27017
+  - name: queue
+    literals:
+      - RABBITMQ_URL=amqp://support:local-only-rabbitmq-password@rabbitmq:5672/
+  - name: staff-session
+    literals:
+      - JWT_SECRET=local-only-jwt-secret-change-me-32bytes
+  - name: chat-session
+    literals:
+      - CHAT_SECRET=local-only-chat-secret-change-me-32bytes
+  - name: inbound
+    literals:
+      - INBOUND_TOKEN=local-inbound-token
+  - name: seed-agent
+    literals:
+      - SEED_AGENT_EMAIL=agent@example.com
+      - SEED_AGENT_PASSWORD=local-agent-password
+      - SEED_AGENT_NAME=Nhân viên demo

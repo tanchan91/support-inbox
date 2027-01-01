@@ -13,6 +13,7 @@ Kiến trúc, lý do từng lựa chọn và giới hạn đã biết nằm tron
 | Nháp AI, tìm tài liệu, bộ đánh giá | `docs/ai.md` |
 | Số đo, cảnh báo | `docs/monitoring.md` |
 | Hiệu năng | `docs/load-test.md` |
+| Manifest Kubernetes, `k8s/` | `docs/kubernetes.md` |
 
 ## Quy ước làm việc
 

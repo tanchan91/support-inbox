@@ -1,0 +1,35 @@
+# Runs once per deployment, before the app. Not an init container of api: with two replicas, two
+# pods would change the schema at the same time.
+# A Job cannot be changed after it is created, so k8s/up.mjs deletes the old one first.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels: {app: migrate}
+    spec:
+      restartPolicy: Never
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: migrate
+          image: support-inbox-k8s-backend:v1
+          imagePullPolicy: Never
+          command: [/api, migrate]
+          envFrom:
+            - configMapRef: {name: settings}
+            - secretRef: {name: databases}
+            - secretRef: {name: seed-agent}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {memory: 128Mi}

@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  # Any pod can hold any WebSocket: each one hears every change through Redis.
+  replicas: 2
+  strategy:
+    # Start a new pod and wait until it is ready before stopping an old one.
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector:
+    matchLabels: {app: api}
+  template:
+    metadata:
+      labels: {app: api}
+    spec:
+      containers:
+        - name: app
+          command: [/api]
+          env:
+            # The API runs behind nginx, so it trusts the client address that nginx forwards.
+            - {name: TRUST_PROXY, value: "true"}
+          envFrom:
+            - configMapRef: {name: settings}
+            - secretRef: {name: databases}
+            - secretRef: {name: staff-session}
+            - secretRef: {name: chat-session}
+          lifecycle:
+            # Kubernetes sends SIGTERM and removes the pod from the Service at the same time, so for
+            # a moment new connections still arrive. Keep serving until they stop.
+            preStop:
+              sleep: {seconds: 5}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+spec:
+  selector: {app: api}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
