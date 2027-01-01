@@ -32,18 +32,21 @@ export function AccountMenu({ compact, onOpenShortcuts }: { compact: boolean; on
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger
         ref={triggerRef}
-        aria-label={`Tài khoản ${user.name}`}
         className={cn(
           'flex w-full items-center gap-2 rounded-md p-1 text-left hover:bg-accent data-[state=open]:bg-accent',
           compact && 'justify-center',
         )}
       >
         <Avatar name={user.name} />
+        {/* Named by its content: an aria-label would have to repeat the avatar initials too (WCAG 2.5.3). */}
+        <span className="sr-only">Tài khoản {compact && user.name}</span>{' '}
         {!compact && (
           <>
             <span className="min-w-0 flex-1">
               <span className="block truncate font-medium">{user.name}</span>
-              <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
+              <span aria-hidden="true" className="block truncate text-xs text-muted-foreground">
+                {user.email}
+              </span>
             </span>
             <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           </>

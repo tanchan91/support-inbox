@@ -31,7 +31,8 @@ export function Sidebar({ compact, showBrand, onOpenPalette, onOpenShortcuts, on
   const search = (
     <button
       type="button"
-      aria-label="Tìm nhanh"
+      // Spelled out only for the icon: a label must otherwise repeat the visible text (WCAG 2.5.3).
+      aria-label={compact ? 'Tìm nhanh' : undefined}
       className={cn(item, 'border bg-background text-muted-foreground', compact && 'justify-center')}
       onClick={onOpenPalette}
     >
@@ -39,7 +40,7 @@ export function Sidebar({ compact, showBrand, onOpenPalette, onOpenShortcuts, on
       {!compact && (
         <>
           <span className="flex-1 text-left">Tìm nhanh</span>
-          <span className="max-md:hidden">
+          <span className="max-md:hidden" aria-hidden="true">
             <Kbd>{MOD_KEY} K</Kbd>
           </span>
         </>
@@ -85,6 +86,8 @@ export function Sidebar({ compact, showBrand, onOpenPalette, onOpenShortcuts, on
                 >
                   <Icon className="size-4 shrink-0" aria-hidden="true" />
                   {!compact && <span className="flex-1 truncate">{label}</span>}
+                  {/* Keeps the words apart in the visible text, which the label above has to contain. */}
+                  {!compact && ' '}
                   {!compact && count !== undefined && (
                     <span
                       className={cn(

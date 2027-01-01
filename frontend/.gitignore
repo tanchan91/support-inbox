@@ -1,3 +1,8 @@
 node_modules/
 dist/
 *.tsbuildinfo
+
+# Playwright: saved sign-in and results
+e2e/.auth/
+playwright-report/
+test-results/

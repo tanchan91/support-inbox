@@ -123,9 +123,18 @@ jobs:
   compose-smoke:
     name: Compose smoke
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+      # Before the stack: it takes seconds and needs only the Prometheus image.
+      - name: Kiểm tra cấu hình và luật cảnh báo Prometheus
+        run: |
+          promtool() {
+            docker run --rm -v "$PWD/infra/monitoring:/etc/prometheus:ro" -w /etc/prometheus \
+              --entrypoint promtool prom/prometheus:v3.17.0 "$@"
+          }
+          promtool check config prometheus.yml
+          promtool test rules alerts_test.yml
       - name: Khởi chạy stack
         # List only the long-running services: migrate runs once and exits, which --wait can easily misread.
         run: docker compose up --build --wait --wait-timeout 240 web worker sender assistant
@@ -140,6 +149,24 @@ jobs:
         run: node examples/seed-demo.mjs
       - name: Kiểm tra luồng email end-to-end
         run: node examples/email-demo.mjs check
+      - name: Cài đặt phụ thuộc cho test trình duyệt
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Test trình duyệt end-to-end
+        working-directory: frontend
+        run: npm run e2e
+      - name: Tải báo cáo Playwright khi lỗi
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          if-no-files-found: ignore
+          retention-days: 7
       - name: In log khi lỗi
         if: failure()
         run: docker compose logs --no-color
