@@ -1,9 +1,9 @@
-import { Search } from 'lucide-react'
-import { Link, useLocation } from 'react-router'
+import { ChartColumn, Search } from 'lucide-react'
+import { Link } from 'react-router'
 import { ProductMark } from '@/components/ProductMark'
 import { Kbd } from '@/components/ui/kbd'
 import { Tooltip } from '@/components/ui/tooltip'
-import { BOXES, searchForBox, useInboxParams } from '@/features/tickets/inboxParams'
+import { BOXES, REPORTS_PATH, useInboxLinks, useInboxParams } from '@/features/tickets/inboxParams'
 import { useTicketCounts } from '@/features/tickets/queries'
 import { cn } from '@/lib/cn'
 import { MOD_KEY } from '@/lib/platform'
@@ -23,10 +23,28 @@ const item =
   'flex h-8 items-center gap-2 rounded-md px-2 transition-colors duration-150 hover:bg-accent max-md:h-10'
 
 export function Sidebar({ compact, showBrand, onOpenPalette, onOpenShortcuts, onNavigate }: Props) {
-  const { box, params } = useInboxParams()
-  const { pathname } = useLocation()
+  const { box } = useInboxParams()
+  const { onReports, boxLink } = useInboxLinks()
   const counts = useTicketCounts().data
   const total = counts && counts.open + counts.pending + counts.closed
+
+  const reports = (
+    <Link
+      to={REPORTS_PATH}
+      aria-current={onReports ? 'page' : undefined}
+      aria-label={compact ? 'Thời gian phản hồi' : undefined}
+      className={cn(
+        item,
+        'text-muted-foreground hover:text-foreground',
+        onReports && 'bg-accent font-medium text-foreground',
+        compact && 'justify-center',
+      )}
+      onClick={onNavigate}
+    >
+      <ChartColumn className="size-4 shrink-0" aria-hidden="true" />
+      {!compact && <span className="flex-1 truncate">Thời gian phản hồi</span>}
+    </Link>
+  )
 
   const search = (
     <button
@@ -70,10 +88,10 @@ export function Sidebar({ compact, showBrand, onOpenPalette, onOpenShortcuts, on
           <ul className="flex flex-col gap-0.5">
             {BOXES.map(({ value, label, icon: Icon }) => {
               const count = value === 'all' ? total : counts?.[value]
-              const isCurrent = box === value
+              const isCurrent = !onReports && box === value
               const link = (
                 <Link
-                  to={{ pathname, search: searchForBox(params, value) }}
+                  to={boxLink(value)}
                   aria-current={isCurrent ? 'true' : undefined}
                   aria-label={count === undefined ? label : `${label}, ${count}`}
                   className={cn(
@@ -116,6 +134,16 @@ export function Sidebar({ compact, showBrand, onOpenPalette, onOpenShortcuts, on
               )
             })}
           </ul>
+        </nav>
+
+        <nav aria-label="Báo cáo">
+          {compact ? (
+            <Tooltip side="right" label="Thời gian phản hồi">
+              {reports}
+            </Tooltip>
+          ) : (
+            reports
+          )}
         </nav>
       </div>
 

@@ -15,6 +15,7 @@ import (
 	"support-inbox/backend/internal/config"
 	"support-inbox/backend/internal/conversation"
 	"support-inbox/backend/internal/database"
+	"support-inbox/backend/internal/inbox"
 	"support-inbox/backend/internal/metrics"
 	"support-inbox/backend/internal/realtime"
 	"support-inbox/backend/internal/server"
@@ -96,6 +97,13 @@ func migrate(ctx context.Context, logger *slog.Logger) error {
 	}
 	if err := conversation.NewRepo(mongoDB).EnsureIndexes(ctx); err != nil {
 		return fmt.Errorf("mongo indexes: %w", err)
+	}
+	filled, err := inbox.BackfillTicketCreatedAt(ctx, ticket.NewRepo(pool), conversation.NewRepo(mongoDB))
+	if err != nil {
+		return fmt.Errorf("backfill messages: %w", err)
+	}
+	if filled > 0 {
+		logger.Info("backfilled ticketCreatedAt", "messages", filled)
 	}
 	if cfg.SeedAgentEmail != "" && cfg.SeedAgentPassword != "" {
 		if err := auth.Seed(ctx, auth.NewRepo(pool), cfg.SeedAgentEmail, cfg.SeedAgentPassword, cfg.SeedAgentName); err != nil {

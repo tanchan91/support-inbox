@@ -67,6 +67,22 @@ export type TicketPage = { tickets: Ticket[]; nextCursor: string | null }
 
 export type TicketCounts = Record<TicketStatus, number>
 
+// Times are null when nobody in the group has been answered yet.
+export type FirstResponseStats = {
+  tickets: number
+  answered: number
+  medianSeconds: number | null
+  p90Seconds: number | null
+}
+
+export type FirstResponseDay = FirstResponseStats & { date: string } // "2027-01-31", a day in Vietnam
+
+export type FirstResponseReport = {
+  total: FirstResponseStats
+  days: FirstResponseDay[]
+  channels: (FirstResponseStats & { channel: string })[]
+}
+
 export type TicketFilter = {
   status?: TicketStatus
   q?: string

@@ -39,7 +39,7 @@ func (f *fakeTickets) UpsertActive(_ context.Context, in ticket.Inbound) (ticket
 	}
 	t := ticket.Ticket{
 		ID: int64(len(f.rows) + 1), Channel: in.Channel, CustomerRef: in.CustomerRef, CustomerEmail: in.CustomerEmail, Subject: in.Subject,
-		Status: ticket.StatusOpen, LastMessagePreview: in.Preview, LastMessageAt: in.At,
+		Status: ticket.StatusOpen, LastMessagePreview: in.Preview, LastMessageAt: in.At, CreatedAt: in.At,
 	}
 	f.rows = append(f.rows, t)
 	return t, nil

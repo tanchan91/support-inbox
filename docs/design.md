@@ -6,7 +6,7 @@ Người dùng là nhân viên hỗ trợ, mở màn hình này cả ngày. Mỗ
 
 | Vùng | Rộng | Nội dung |
 |---|---|---|
-| Thanh bên | 232px | Tên sản phẩm, nút tìm nhanh, các hộp kèm số lượng, tài khoản |
+| Thanh bên | 232px | Tên sản phẩm, nút tìm nhanh, các hộp kèm số lượng, báo cáo, tài khoản |
 | Danh sách | 360px | Tên hộp, ô tìm kiếm, các ticket |
 | Hội thoại | phần còn lại | Đầu trang, tin nhắn, ô soạn |
 | Thông tin khách | 300px | Khách hàng, ticket, các ticket khác của khách |
@@ -89,6 +89,13 @@ Không bao giờ chỉ dùng màu để phân biệt.
 **Sửa nhãn.** Trong "Ticket này" của vùng thông tin, chủ đề và mức độ là hai menu. Nhãn do AI đặt có ghi "AI chọn"; nhân viên đã sửa thì không ghi gì. Chưa ai đánh giá thì ghi "Chưa phân loại" và "Chưa đánh giá", không ghi "Bình thường". Đổi xong có hiệu lực ngay, lỗi thì báo bằng toast và trở về nhãn cũ.
 
 **Đóng ticket.** Không hỏi xác nhận vì mở lại được; hiện toast có nút "Mở lại". Gọi là "Mở lại" chứ không phải "Hoàn tác": ticket đang chờ khách khi mở lại sẽ thành "Cần trả lời".
+
+**Báo cáo thời gian phản hồi (`/reports?days=7&channel=email`).** Mở từ thanh bên hoặc tìm nhanh; chiếm cả vùng danh sách và hội thoại. Từ trên xuống: chọn khoảng thời gian và kênh, ba con số chính, cột trung vị theo ngày, bảng theo kênh.
+- Một màu `primary` cho mọi cột. Không tô đỏ hay hổ phách ngày chậm, vì hệ thống không biết mức nào là chậm với shop.
+- Trục chia theo mốc đồng hồ (15 phút, 2 giờ), không chia theo số lẻ.
+- Rê hoặc chạm cả cột ngày để xem số, không cần trúng thanh. Người dùng bàn phím và trình đọc màn hình dùng bảng "Xem số liệu từng ngày".
+- Ngày chưa có trả lời thì để trống, không vẽ cột bằng 0: 0 sẽ bị đọc thành "trả lời ngay".
+- Đổi khoảng thời gian thì số cũ mờ đi cho tới khi có số mới, trang không nhảy.
 
 **Tìm nhanh (`Ctrl/⌘+K`).** Tìm ticket trên mọi hộp, chuyển hộp, đổi giao diện, đăng xuất.
 

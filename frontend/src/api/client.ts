@@ -1,5 +1,15 @@
 import { request } from './request'
-import type { AiDraft, LabelChange, Message, Ticket, TicketCounts, TicketFilter, TicketPage, User } from './types'
+import type {
+  AiDraft,
+  FirstResponseReport,
+  LabelChange,
+  Message,
+  Ticket,
+  TicketCounts,
+  TicketFilter,
+  TicketPage,
+  User,
+} from './types'
 
 export { ApiError } from './request'
 
@@ -32,6 +42,11 @@ export const api = {
   getAiDraft: (id: number) => request<{ draft: AiDraft | null }>('GET', `/tickets/${id}/draft`),
   requestAiDraft: (id: number) => request<{ draft: AiDraft | null }>('POST', `/tickets/${id}/draft`),
   dismissAiDraft: (id: number, draftId: number) => request<void>('DELETE', `/tickets/${id}/draft?draftId=${draftId}`),
+  firstResponse: (days: number, channel: string | null) => {
+    const params = new URLSearchParams({ days: String(days) })
+    if (channel) params.set('channel', channel)
+    return request<{ report: FirstResponseReport }>('GET', `/reports/first-response?${params}`)
+  },
   retryMessage: (ticketId: number, messageId: string) =>
     request<{ message: Message }>('POST', `/tickets/${ticketId}/messages/${messageId}/retry`),
 }

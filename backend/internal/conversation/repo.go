@@ -14,17 +14,20 @@ import (
 // document is the shape stored in MongoDB, kept separate from Message so that the
 // layers above do not depend on the driver.
 type document struct {
-	ID              bson.ObjectID `bson:"_id"`
-	TicketID        int64         `bson:"ticketId"`
-	Direction       Direction     `bson:"direction"`
-	Channel         string        `bson:"channel"`
-	ExternalID      string        `bson:"externalId,omitempty"`
-	ClientMessageID string        `bson:"clientMessageId,omitempty"`
-	AuthorName      string        `bson:"authorName"`
-	AuthorID        int64         `bson:"authorId,omitempty"`
-	Body            string        `bson:"body"`
-	CreatedAt       time.Time     `bson:"createdAt"`
-	Delivery        *delivery     `bson:"delivery,omitempty"`
+	ID       bson.ObjectID `bson:"_id"`
+	TicketID int64         `bson:"ticketId"`
+	// A copy of the ticket's creation time, so the report can pick the tickets of a period
+	// with one index. Copying is safe because it never changes.
+	TicketCreatedAt time.Time `bson:"ticketCreatedAt,omitempty"`
+	Direction       Direction `bson:"direction"`
+	Channel         string    `bson:"channel"`
+	ExternalID      string    `bson:"externalId,omitempty"`
+	ClientMessageID string    `bson:"clientMessageId,omitempty"`
+	AuthorName      string    `bson:"authorName"`
+	AuthorID        int64     `bson:"authorId,omitempty"`
+	Body            string    `bson:"body"`
+	CreatedAt       time.Time `bson:"createdAt"`
+	Delivery        *delivery `bson:"delivery,omitempty"`
 }
 
 type delivery struct {
@@ -58,6 +61,11 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 		{Keys: bson.D{{Key: "createdAt", Value: 1}, {Key: "_id", Value: 1}}, Options: options.Index().
 			SetName("pending_delivery").
 			SetPartialFilterExpression(bson.D{{Key: "delivery.status", Value: DeliveryPending}})},
+		// Holds every field that FirstResponse reads, so the report never loads message bodies.
+		{Keys: bson.D{
+			{Key: "ticketCreatedAt", Value: 1}, {Key: "ticketId", Value: 1}, {Key: "direction", Value: 1},
+			{Key: "createdAt", Value: 1}, {Key: "channel", Value: 1}, {Key: "delivery.status", Value: 1},
+		}, Options: options.Index().SetName("first_response")},
 	})
 	return err
 }
@@ -68,6 +76,7 @@ func (r *Repo) Insert(ctx context.Context, m Message) (Message, error) {
 	doc := document{
 		ID:              bson.NewObjectID(),
 		TicketID:        m.TicketID,
+		TicketCreatedAt: m.TicketCreatedAt,
 		Direction:       m.Direction,
 		Channel:         m.Channel,
 		ExternalID:      m.ExternalID,
@@ -140,6 +149,7 @@ func (d document) message() Message {
 	m := Message{
 		ID:              d.ID.Hex(),
 		TicketID:        d.TicketID,
+		TicketCreatedAt: d.TicketCreatedAt.UTC(),
 		Direction:       d.Direction,
 		Channel:         d.Channel,
 		ExternalID:      d.ExternalID,

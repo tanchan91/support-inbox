@@ -116,13 +116,14 @@ func (s *Service) store(ctx context.Context, in inbound.Message, at time.Time) (
 	// 3. If this step fails, the sender retries: step 2 hits the same open ticket and
 	// the message is inserted there, so no extra copy is created.
 	m, err := s.messages.Insert(ctx, conversation.Message{
-		TicketID:   t.ID,
-		Direction:  conversation.Inbound,
-		Channel:    in.Channel,
-		ExternalID: in.ExternalID,
-		AuthorName: in.CustomerName,
-		Body:       in.Body,
-		CreatedAt:  at,
+		TicketID:        t.ID,
+		TicketCreatedAt: t.CreatedAt,
+		Direction:       conversation.Inbound,
+		Channel:         in.Channel,
+		ExternalID:      in.ExternalID,
+		AuthorName:      in.CustomerName,
+		Body:            in.Body,
+		CreatedAt:       at,
 	})
 	if errors.Is(err, conversation.ErrDuplicate) {
 		// Another request with the same externalId inserted it between steps 1 and 3.
@@ -174,6 +175,7 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, author Author, in R
 	at := timestamp(s.now())
 	msg, err = s.messages.Insert(ctx, conversation.Message{
 		TicketID:        ticketID,
+		TicketCreatedAt: t.CreatedAt,
 		Direction:       conversation.Outbound,
 		Channel:         t.Channel,
 		ClientMessageID: in.ClientMessageID,

@@ -84,3 +84,16 @@ export async function sendChat(chat: Pick<Page, 'getByRole'>, text: string) {
     await expect(retry).toHaveCount(0, { timeout: 100 })
   }).toPass({ timeout: 30_000 })
 }
+
+// Checks the page and every scrolling area, because the inbox scrolls inside its regions.
+export async function expectNoSidewaysScroll(page: Page) {
+  const wide = await page.evaluate(() =>
+    [...document.querySelectorAll('*')]
+      .filter((element) => {
+        const scrolls = element === document.documentElement || /auto|scroll/.test(getComputedStyle(element).overflowX)
+        return scrolls && element.scrollWidth > element.clientWidth
+      })
+      .map((element) => `${element.tagName} ${element.className}`),
+  )
+  expect(wide).toEqual([])
+}

@@ -12,6 +12,7 @@ Kiến trúc, lý do từng lựa chọn và giới hạn đã biết nằm tron
 | Email, web chat, trạng thái gửi | `docs/channels.md` |
 | Nháp AI, tìm tài liệu, bộ đánh giá | `docs/ai.md` |
 | Số đo, cảnh báo | `docs/monitoring.md` |
+| Báo cáo, aggregation | `docs/reports.md` |
 | Hiệu năng | `docs/load-test.md` |
 
 ## Quy ước làm việc

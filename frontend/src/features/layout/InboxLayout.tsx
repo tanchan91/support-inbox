@@ -7,6 +7,7 @@ import { ProductMark } from '@/components/ProductMark'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { DraftsProvider } from '@/features/tickets/DraftsProvider'
+import { useInboxLinks } from '@/features/tickets/inboxParams'
 import { TicketList } from '@/features/tickets/TicketList'
 import { useTheme } from '@/hooks/theme'
 import { useConnectionLost } from '@/hooks/useConnectionLost'
@@ -22,6 +23,7 @@ export function InboxLayout() {
   const isDesktop = useIsDesktop()
   // On a narrow screen only one column is shown: the conversation if there is a ticket, otherwise the list.
   const hasSelection = useMatch('/tickets/:ticketId') !== null
+  const { onReports } = useInboxLinks()
   const connectionLost = useConnectionLost()
   const { isDark } = useTheme()
   const [overlay, setOverlay] = useState<'palette' | 'shortcuts' | null>(null)
@@ -50,6 +52,27 @@ export function InboxLayout() {
     />
   )
 
+  const menu = !isTabletUp && (
+    <Dialog
+      side="left"
+      title={
+        <span className="flex items-center gap-2">
+          <ProductMark />
+          Hộp thư hỗ trợ
+        </span>
+      }
+      open={navOpen}
+      onOpenChange={setNavOpen}
+      trigger={
+        <Button variant="ghost" size="icon" className="-ml-2" aria-label="Mở menu">
+          <Menu className="size-5" />
+        </Button>
+      }
+    >
+      {sidebar}
+    </Dialog>
+  )
+
   return (
     <DraftsProvider>
       <TooltipPrimitive.Provider delayDuration={300}>
@@ -72,39 +95,21 @@ export function InboxLayout() {
 
           <div className="flex min-h-0 flex-1">
             {isTabletUp && <aside className="flex w-14 shrink-0 flex-col border-r lg:w-58">{sidebar}</aside>}
-            <TicketList
-              className={cn('w-full md:w-90 md:shrink-0', hasSelection && 'max-md:hidden')}
-              leading={
-                !isTabletUp && (
-                  <Dialog
-                    side="left"
-                    title={
-                      <span className="flex items-center gap-2">
-                        <ProductMark />
-                        Hộp thư hỗ trợ
-                      </span>
-                    }
-                    open={navOpen}
-                    onOpenChange={setNavOpen}
-                    trigger={
-                      <Button variant="ghost" size="icon" className="-ml-2" aria-label="Mở menu">
-                        <Menu className="size-5" />
-                      </Button>
-                    }
-                  >
-                    {sidebar}
-                  </Dialog>
-                )
-              }
-              trailing={
-                !isTabletUp && (
-                  <Button variant="ghost" size="icon" className="-mr-2" aria-label="Tìm nhanh" onClick={() => open('palette')}>
-                    <Search className="size-5" />
-                  </Button>
-                )
-              }
-            />
-            <Outlet />
+            {/* The report uses the whole width, so the list is not loaded there either. */}
+            {!onReports && (
+              <TicketList
+                className={cn('w-full md:w-90 md:shrink-0', hasSelection && 'max-md:hidden')}
+                leading={menu}
+                trailing={
+                  !isTabletUp && (
+                    <Button variant="ghost" size="icon" className="-mr-2" aria-label="Tìm nhanh" onClick={() => open('palette')}>
+                      <Search className="size-5" />
+                    </Button>
+                  )
+                }
+              />
+            )}
+            <Outlet context={menu} />
           </div>
         </div>
 

@@ -113,13 +113,14 @@ Một mã nguồn Go, một image, năm tiến trình:
 | `internal/draft`, `internal/evals` | Yêu cầu soạn và nháp trong PostgreSQL; đo chất lượng |
 | `internal/inbox` | Nghiệp vụ nhận tin và trả lời: nơi duy nhất phối hợp hai database |
 | `internal/ticket`, `internal/conversation` | Ticket (PostgreSQL) và nội dung tin (MongoDB), không import nhau |
+| `internal/report` | API báo cáo; phần tính nằm trong `internal/conversation` |
 | `internal/realtime`, `internal/ratelimit` | Hai việc dùng Redis: báo thay đổi và đếm đăng nhập sai |
 | `internal/metrics` | Số đo đọc từ database và pool; các số đo khác nằm cạnh code của chúng |
 | `internal/auth`, `internal/server`, `internal/app` | Phiên đăng nhập, bảng route, khung khởi động và tắt |
 
 Phần nghiệp vụ trong `inbox` gần như giữ nguyên từ bản đầu: worker gọi đúng hàm mà HTTP handler từng gọi.
 
-Hàng đợi và real time: [docs/messaging.md](docs/messaging.md). Gửi tin, email và web chat: [docs/channels.md](docs/channels.md). AI soạn nháp và đánh giá: [docs/ai.md](docs/ai.md). Giám sát và cảnh báo: [docs/monitoring.md](docs/monitoring.md). Load test: [docs/load-test.md](docs/load-test.md). Hợp đồng API: [docs/api.md](docs/api.md). Đặc tả giao diện: [docs/design.md](docs/design.md).
+Hàng đợi và real time: [docs/messaging.md](docs/messaging.md). Gửi tin, email và web chat: [docs/channels.md](docs/channels.md). AI soạn nháp và đánh giá: [docs/ai.md](docs/ai.md). Giám sát và cảnh báo: [docs/monitoring.md](docs/monitoring.md). Load test: [docs/load-test.md](docs/load-test.md). Báo cáo: [docs/reports.md](docs/reports.md). Hợp đồng API: [docs/api.md](docs/api.md). Đặc tả giao diện: [docs/design.md](docs/design.md).
 
 ## Vì sao chọn như vậy
 
@@ -239,6 +240,18 @@ docker compose run --rm -v "${PWD}/backend/evals:/evals" assistant eval retrieva
 ```powershell
 docker compose run --rm -v "${PWD}/backend/evals:/evals" assistant eval answers --questions /evals/heldout.json
 ```
+
+## Báo cáo thời gian phản hồi
+
+Trang "Thời gian phản hồi" cho biết khách chờ bao lâu mới có câu trả lời đầu tiên, theo ngày và theo kênh. Số liệu tính bằng một aggregation pipeline của MongoDB trên các tin nhắn.
+
+**Trung vị và p90, kèm số ticket chưa có trả lời.** Trung bình bị một ticket bỏ quên kéo lệch. Ticket chưa trả lời chưa có thời gian chờ, nên phải đếm riêng, nếu không thì bỏ mặc khách lại làm số đẹp lên.
+
+**Chép giờ tạo ticket vào từng tin nhắn.** Nhờ vậy chọn ticket theo khoảng thời gian chỉ cần một `$match` có index, thay cho hơn 20.000 lần `$lookup`. Chép an toàn vì giá trị này không bao giờ đổi.
+
+**Index chứa đủ mọi trường cần đọc.** MongoDB trả lời mà không mở document nào. Xem 30 ngày mất khoảng 0,4 giây trên 500.000 tin, và gần như không đổi khi lịch sử dài gấp bốn.
+
+**Đo ra index không luôn thắng.** Trên bộ dữ liệu thử, xem 30 và 90 ngày thì quét hết collection còn nhanh hơn (239 so với 401 ms), vì khoảng xem chiếm phần lớn dữ liệu. Vẫn giữ index vì quét hết chậm dần theo tuổi của hệ thống. Số liệu, từng bước của pipeline và các cách đã bỏ: [docs/reports.md](docs/reports.md).
 
 ## Giữ nhất quán giữa hai database
 
