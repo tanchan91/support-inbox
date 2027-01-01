@@ -1,6 +1,6 @@
 # Support Inbox
 
-Hộp thư hỗ trợ khách hàng: tin nhắn của khách đổ vào thành ticket, nhân viên xem và trả lời trên một giao diện. Dự án làm trong 4 tuần; **hiện tại là hết tuần 3**: có queue, tự thử lại khi lỗi, cập nhật real time, trả lời khách qua email và web chat, và AI soạn nháp câu trả lời từ tài liệu của shop để nhân viên duyệt.
+Hộp thư hỗ trợ khách hàng: tin nhắn của khách đổ vào thành ticket, nhân viên xem và trả lời trên một giao diện. Dự án làm trong 4 tuần; **cả bốn tuần đã xong**: có queue, tự thử lại khi lỗi, cập nhật real time, trả lời khách qua email và web chat, AI soạn nháp câu trả lời từ tài liệu của shop để nhân viên duyệt, kèm giám sát, load test và test trên trình duyệt thật.
 
 ## Chạy thử
 
@@ -51,6 +51,12 @@ Trả `202`: tin đã nằm an toàn trong queue, worker xử lý ngay sau đó 
 
 Xem các queue tại <http://localhost:15672> (`support` / `local-only-rabbitmq-password`).
 
+**Xem giám sát:** lệnh này chạy thêm Prometheus và Grafana. Mở bảng theo dõi tại <http://localhost:3001> (không cần đăng nhập), cảnh báo tại <http://localhost:9090/alerts>.
+
+```powershell
+docker compose --profile monitoring up -d
+```
+
 Mật khẩu và khoá mặc định chỉ dùng trên máy cá nhân; mọi cổng chỉ mở ở `127.0.0.1`. Đổi giá trị bằng cách chép `.env.example` thành `.env`.
 
 ## Kiến trúc
@@ -78,6 +84,8 @@ flowchart LR
     A -->|nháp + nguồn| PG
     A <-->|câu hỏi, đoạn tài liệu| G[Gemini]
     A <-->|embedding| O[Ollama]
+    P[Prometheus] -.->|/metrics mỗi 5 giây| GO[5 tiến trình Go, RabbitMQ]
+    GF[Grafana] -.-> P
 ```
 
 Một mã nguồn Go, một image, năm tiến trình:
@@ -104,11 +112,12 @@ Một mã nguồn Go, một image, năm tiến trình:
 | `internal/inbox` | Nghiệp vụ nhận tin và trả lời: nơi duy nhất phối hợp hai database |
 | `internal/ticket`, `internal/conversation` | Ticket (PostgreSQL) và nội dung tin (MongoDB), không import nhau |
 | `internal/realtime`, `internal/ratelimit` | Hai việc dùng Redis: báo thay đổi và đếm đăng nhập sai |
+| `internal/metrics` | Số đo đọc từ database và pool; các số đo khác nằm cạnh code của chúng |
 | `internal/auth`, `internal/server`, `internal/app` | Phiên đăng nhập, bảng route, khung khởi động và tắt |
 
 Phần nghiệp vụ trong `inbox` gần như giữ nguyên từ tuần 1: worker gọi đúng hàm mà HTTP handler từng gọi.
 
-Hàng đợi và real time: [docs/messaging.md](docs/messaging.md). Gửi tin, email và web chat: [docs/channels.md](docs/channels.md). AI soạn nháp và đánh giá: [docs/ai.md](docs/ai.md). Hợp đồng API: [docs/api.md](docs/api.md). Đặc tả giao diện: [docs/design.md](docs/design.md).
+Hàng đợi và real time: [docs/messaging.md](docs/messaging.md). Gửi tin, email và web chat: [docs/channels.md](docs/channels.md). AI soạn nháp và đánh giá: [docs/ai.md](docs/ai.md). Giám sát và cảnh báo: [docs/monitoring.md](docs/monitoring.md). Load test: [docs/load-test.md](docs/load-test.md). Hợp đồng API: [docs/api.md](docs/api.md). Đặc tả giao diện: [docs/design.md](docs/design.md).
 
 ## Vì sao chọn như vậy
 
@@ -142,9 +151,17 @@ Hàng đợi và real time: [docs/messaging.md](docs/messaging.md). Gửi tin, e
 
 **Hộp đang xem và từ khoá nằm trên URL, không nằm trong state.** Tải lại trang, nút quay lại và gửi link cho đồng nghiệp đều giữ đúng ngữ cảnh.
 
-**Tìm kiếm bằng `ILIKE`, chưa có index.** Chỉ tìm trong tên, email, tiêu đề và tin cuối, không tìm toàn bộ hội thoại. Với vài nghìn ticket thì quét tuần tự là đủ; khi chậm thì thêm index `pg_trgm`.
+**Tìm kiếm bằng `ILIKE`, chưa có index.** Chỉ tìm trong tên, email, tiêu đề và tin cuối, không tìm toàn bộ hội thoại. Với 50.000 ticket, quét tuần tự mất khoảng 0,1 giây (p95), vẫn đủ dùng; khi chậm hơn thì thêm index `pg_trgm`.
 
 **TanStack Query, với polling làm lưới an toàn.** Thư viện lo cache, trạng thái tải, lỗi và tải lại; sự kiện WebSocket chỉ đánh dấu dữ liệu đã cũ. Khi đang nối, polling giãn ra 60 giây. Mất nối thì về 5 giây như tuần 1.
+
+**Prometheus tự đến lấy số, thay vì ứng dụng đẩy đi.** Ứng dụng chỉ mở `/metrics` và không cần biết ai đang theo dõi; Prometheus chết thì ứng dụng không hề gì. Việc lấy số không được cũng là một tín hiệu: tiến trình đó đã chết. Độ trễ dùng histogram chứ không dùng trung bình, vì trung bình che mất nhóm khách phải chờ lâu. Nhãn không bao giờ chứa id hay email: mỗi giá trị mới là một chuỗi số liệu mới, và đó là dữ liệu riêng tư.
+
+**Cảnh báo theo thứ khách cảm nhận được.** Tin bị dồn, tin hỏng, câu trả lời không gửi được, request lỗi; không cảnh báo theo CPU. Mỗi cảnh báo ghi luôn việc cần làm và có unit test.
+
+**k6 với tốc độ đến cố định.** Nếu cố định số người dùng ảo thì hệ thống chậm đi, người dùng ảo cũng gửi chậm theo, và số đo trông đẹp hơn thật (coordinated omission).
+
+**Playwright trên hệ thống thật, không giả lập.** Các lỗi đáng sợ nhất nằm ở chỗ nối giữa các phần: nginx, cookie, queue, WebSocket. Chỉ riêng nháp AI là giả lập, vì CI không có key Gemini.
 
 ## AI soạn nháp
 
@@ -251,9 +268,43 @@ Chạy ngày 01/01/2027 trên một máy Windows, mỗi dịch vụ một contai
 | Hai khách mở chat với cùng một email | Không ai thấy tin của người kia |
 | Khởi động lại API khi đang mở giao diện | Trang tự nối lại và hiện tin đến trong lúc mất kết nối |
 
-Khi không có sự cố, sự kiện tới WebSocket sau khoảng 7 ms (trung vị của 30 lần) tính từ lúc kênh bắt đầu gửi tin, và tin hiện trên màn hình sau khoảng 0,17 giây. Phần lớn là 150 ms trình duyệt cố ý chờ để gộp sự kiện. Đây là số đo trên một máy, chưa phải load test.
+Khi không có sự cố, sự kiện tới WebSocket sau khoảng 7 ms (trung vị của 30 lần) tính từ lúc kênh bắt đầu gửi tin, và tin hiện trên màn hình sau khoảng 0,17 giây. Phần lớn là 150 ms trình duyệt cố ý chờ để gộp sự kiện. Đây là số đo trên một máy, lúc không có tải.
 
-Lỗ hổng còn lại, biết trước và chấp nhận:
+Thử thêm ở tuần 4, trong lúc khách gửi 20 tin/s và nhân viên thao tác 10 lần/s:
+
+| Thử | Kết quả |
+|---|---|
+| Giết worker (SIGKILL), rồi tắt PostgreSQL 44 giây | 2.000 lần `202`; đủ 2.000 tin, không trùng; hàng đợi về 0 trong khoảng 40 giây sau khi bật lại |
+| Tắt PostgreSQL 32 giây, lần này khách gửi 100 tin/s | Cảnh báo `ApiErrors` kêu sau 12 giây, tự tắt khoảng 5 phút sau khi bật lại; đủ 6.001 tin, không trùng |
+
+Lần thử đầu còn lộ ra một cảnh báo viết sai: `ApiErrors` im lặng dù hơn một phần ba request tới `api` bị lỗi, vì luật cộng chung với lượng lớn request thành công của `intake`. Đã sửa thành tính riêng từng tiến trình, kèm test tái hiện.
+
+## Load test
+
+Trên 50.000 ticket và 500.000 tin nhắn. Mỗi bộ số chạy cùng kịch bản từ dữ liệu vừa nạp lại:
+
+| | Trước | Sau |
+|---|---|---|
+| 100 trình duyệt mở hộp thư, 11 tin/s: request lỗi | 28,9% | **0%** |
+| 100 trình duyệt: CPU PostgreSQL | 3,7 nhân | **0,8 nhân** |
+| 200 trình duyệt mở hộp thư, 11 tin/s: request lỗi | 51,4% | **0%** |
+| 200 trình duyệt: p95 tải danh sách | 247 ms | **186 ms** |
+| Nhận 800 tin/s: request lỗi | 11,8% | **0%** |
+| Tin đã nhận mà bị mất hoặc trùng | 0 | 0 |
+
+**Dự đoán ban đầu chỉ đúng một nửa.** Tôi nghi việc mọi trình duyệt cùng tải lại khi có tin sẽ làm database quá tải. Đúng là vậy, nhưng thứ gãy trước lại là nginx: nó mở kết nối mới cho mỗi request, kết nối đóng rồi vẫn giữ cổng 60 giây, nên hết 28.232 cổng. Log của Go hoàn toàn sạch vì request chưa tới nơi. Con số chỉ ra thủ phạm: nginx nhận được đúng 28.231 tin rồi bắt đầu lỗi.
+
+**Sửa hai chỗ:** nginx dùng lại kết nối tới backend, và danh sách tải lại tối đa mỗi giây một lần, còn hội thoại đang mở vẫn cập nhật ngay.
+
+**Giới hạn hiện tại:** 500 trình duyệt thì p95 là 776 ms, vượt ngưỡng 300 ms, nghẽn ở PostgreSQL. Một worker lưu được khoảng 570 tin/s; đến nhanh hơn thì tin xếp hàng chứ không mất.
+
+Đo trên một máy (Ryzen 5 7500F, 6 nhân 12 luồng; Docker được 7,6 GB RAM), k6 chạy chung máy, mỗi kịch bản một lần 30 đến 40 giây. Đây là số để so sánh trước và sau, không phải năng lực khi chạy thật. Cách đo, số liệu đầy đủ và phần chưa đo: [docs/load-test.md](docs/load-test.md).
+
+![Bảng Grafana trong lúc đo tải và thử sự cố](docs/images/grafana.png)
+
+## Giới hạn đã biết
+
+Biết trước và chấp nhận:
 
 - **AI có thể soạn sai**, nhất là khi tài liệu thiếu hoặc mơ hồ. Bộ đánh giá nhỏ và do cùng một dự án viết ra, chưa phải câu hỏi của khách thật.
 - Tài liệu là file Markdown nằm trong image: sửa xong phải build lại. Chưa có trang quản lý.
@@ -263,7 +314,8 @@ Lỗ hổng còn lại, biết trước và chấp nhận:
 - Khung chat chưa hỗ trợ tệp đính kèm. Khách rời trang thì không được báo khi có trả lời.
 - Tin phải thử lại có thể được ghi sau tin gửi muộn hơn. Thứ tự hiển thị vẫn đúng vì sắp theo lúc `intake` nhận.
 - Ticket bị đóng trong lúc một tin đang chờ thử lại thì tin đó mở ticket mới, mang giờ cũ.
-- Chưa có cảnh báo khi `inbound.dead` có tin; phải tự mở trang quản trị RabbitMQ. Tuần 4 làm giám sát.
+- Cảnh báo chỉ hiện ở Prometheus và Grafana, chưa gửi đi đâu (chưa nối Alertmanager), nên phải có người mở ra xem.
+- CI chưa từng chạy trên GitHub; các bước của nó mới được chạy trên máy cá nhân.
 - RabbitMQ chạy một node: máy chết hẳn thì mất queue. Quorum queue chỉ thật sự có ích khi chạy từ 3 node.
 - Ticket bị đóng đúng giữa lúc kiểm tra và lúc ghi thì câu trả lời vẫn được lưu vào ticket đã đóng.
 - Đóng rồi mở lại ticket mà chưa có tin mới, sau đó một lần gửi lại đến muộn: ticket chuyển về `pending`.
@@ -293,15 +345,29 @@ Frontend, chạy trong `frontend/`, sau `npm ci`:
 npm run lint; npm run typecheck; npm test; npm run build
 ```
 
+Test trên trình duyệt chạy với cả hệ thống đang bật. Trên máy cá nhân nó dùng Edge có sẵn. Nó tạo ticket thật, nên hãy trỏ vào một bộ riêng, ví dụ bộ của load test:
+
+```powershell
+$env:BASE_URL='http://localhost:3300'; $env:MAILPIT_URL='http://localhost:8325'; npm run e2e
+```
+
+Kiểm tra luật cảnh báo, chạy ở thư mục gốc:
+
+```powershell
+docker run --rm -v "${PWD}/infra/monitoring:/etc/prometheus:ro" -w /etc/prometheus --entrypoint promtool prom/prometheus:v3.17.0 test rules alerts_test.yml
+```
+
 `npm run dev` mở giao diện phát triển, cần API ở cổng 8080.
 
-CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) chạy song song: unit test backend, integration test với database và queue thật, kiểm tra frontend, và dựng cả bộ bằng Docker Compose.
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) chạy song song: unit test backend, integration test với database và queue thật, kiểm tra frontend, và dựng cả bộ bằng Docker Compose rồi chạy test trình duyệt trên đó.
 
 ## Lộ trình
 
 1. **Luồng chính (xong):** nhận tin, tạo ticket, trả lời trên giao diện.
 2. **Bất đồng bộ và real time (xong):** RabbitMQ giữa nhận tin và xử lý, retry, dead-letter, chống trùng; Redis; WebSocket; tách `intake` và `worker`; gửi trả lời qua email và web chat.
 3. **AI agent và RAG (xong):** soạn nháp từ tài liệu nội bộ, kèm bộ câu hỏi đánh giá; nhân viên luôn duyệt trước khi gửi. Chưa làm phần tự phân loại ticket.
-4. **Chất lượng:** load test, giám sát, số liệu đo thật trong README.
+4. **Chất lượng (xong):** Prometheus, Grafana và cảnh báo có test; load test, tìm và sửa hai điểm nghẽn; test trình duyệt kèm kiểm tra trợ năng.
+
+Nếu làm tiếp: dùng chung kết quả đếm giữa các trình duyệt, gửi cảnh báo qua Alertmanager, phân quyền, nối một kênh thật (Zalo hoặc Facebook).
 
 Kubernetes để sau, khi đã có nhiều service thật sự cần điều phối.
