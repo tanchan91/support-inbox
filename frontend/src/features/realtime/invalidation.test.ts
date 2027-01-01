@@ -70,9 +70,26 @@ describe('tải lại theo sự kiện', () => {
     await vi.advanceTimersByTimeAsync(200)
     invalidator.handle({ type: 'ticket.changed', ticketId: 2 })
     invalidator.handle({ type: 'ticket.changed', ticketId: 2 })
-    await vi.advanceTimersByTimeAsync(1000)
+    await vi.advanceTimersByTimeAsync(1200)
     expect(calls()).toEqual([2, 2, 2, 1, 1, 1, 1, 0, 1, 1])
     expect(queryClient.getQueryData(['counts'])).toBe(3)
+  })
+
+  it('tin đến liên tục thì danh sách tải lại mỗi giây một lần, hội thoại đang mở vẫn tải ngay', async () => {
+    const { invalidator, calls } = await setup()
+    const [list, messages] = [0, 4]
+    // Ticket 9 is not on screen.
+    for (let i = 0; i < 50; i++) {
+      invalidator.handle({ type: 'ticket.changed', ticketId: 9 })
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    // At 150 ms, then every second until 4150 ms.
+    expect(calls()[list]).toBe(5)
+    expect(calls()[messages]).toBe(0)
+
+    invalidator.handle({ type: 'ticket.changed', ticketId: 1 })
+    await vi.advanceTimersByTimeAsync(150)
+    expect(calls()[messages]).toBe(1)
   })
 
   it('lần tải đầu đang chạy thì vẫn lấy được dữ liệu mới', async () => {

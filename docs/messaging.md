@@ -94,7 +94,7 @@ Redis pub/sub không giữ lại sự kiện. Chấp nhận được vì sự ki
 - Mỗi kết nối có hàng chờ 16 sự kiện; client chậm làm đầy thì bị ngắt, tự nối lại và tải lại. Một client chậm không được làm chậm các client khác.
 - Mất kết nối Redis thì `api` tự nối lại, rồi gửi `{ "type": "resync" }` để client tải lại, vì có thể đã lỡ sự kiện.
 
-Trình duyệt: tải lại dữ liệu khi nhận `ready`, `resync` hoặc `ticket.changed`. Mất kết nối thì nối lại sau 1, 2, 4… tối đa 30 giây, cộng ngẫu nhiên 0–1 giây. Đang nối thì polling 60 giây, mất nối thì quay về 5 giây.
+Trình duyệt: tải lại dữ liệu khi nhận `ready`, `resync` hoặc `ticket.changed`, sau 150 ms để gộp các sự kiện đến dồn dập. Danh sách và số đếm tải lại tối đa mỗi giây một lần, vì mọi sự kiện đều chạm tới chúng ở mọi trình duyệt; hội thoại đang mở chỉ tải lại theo sự kiện của chính nó nên không cần giới hạn ([số đo](load-test.md)). Mất kết nối thì nối lại sau 1, 2, 4… tối đa 30 giây, cộng ngẫu nhiên 0–1 giây. Đang nối thì polling 60 giây, mất nối thì quay về 5 giây.
 
 ## Giới hạn đăng nhập
 
