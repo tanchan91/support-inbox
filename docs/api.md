@@ -90,10 +90,16 @@ Body `{ "email", "password" }` → `200 { "user": User }` và đặt cookie.
 - `201 { "ticketId": 1, "messageId": "...", "duplicate": false }`.
 - Gửi lại cùng `(channel, externalId)`: `200`, cùng `ticketId` và `messageId`, `duplicate: true`, không đổi dữ liệu.
 
-### `GET /api/tickets?status=open&limit=20&cursor=...`
+### `GET /api/tickets?status=open&q=...&customerEmail=...&limit=20&cursor=...`
 - `status` tuỳ chọn; `limit` 1–100, mặc định 20; `cursor` là chuỗi mờ lấy từ trang trước.
+- `q` tuỳ chọn, trim, tối đa 100 rune: tìm không phân biệt hoa thường trong tên khách, email, tiêu đề và `lastMessagePreview`. `%` và `_` được hiểu là ký tự thường. Không tìm trong toàn bộ nội dung hội thoại.
+- `customerEmail` tuỳ chọn: khớp chính xác sau khi trim và chuyển chữ thường; dùng để xem các ticket khác của một khách.
+- Các điều kiện kết hợp bằng AND. Giá trị rỗng coi như không lọc.
 - Sắp theo `lastMessageAt` giảm dần, rồi `id` giảm dần.
 - `200 { "tickets": Ticket[], "nextCursor": string | null }`.
+
+### `GET /api/tickets/counts`
+→ `200 { "counts": { "open": 3, "pending": 1, "closed": 12 } }`. Luôn có đủ ba khoá, kể cả khi bằng 0.
 
 ### `GET /api/tickets/{id}`
 → `200 { "ticket": Ticket }`.

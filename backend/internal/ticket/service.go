@@ -5,7 +5,8 @@ import "context"
 // Store là phần của Repo mà service cần.
 type Store interface {
 	Get(ctx context.Context, id int64) (Ticket, error)
-	List(ctx context.Context, status Status, cursor *Cursor, limit int) ([]Ticket, error)
+	List(ctx context.Context, filter Filter, cursor *Cursor, limit int) ([]Ticket, error)
+	Counts(ctx context.Context) (map[Status]int, error)
 	SetStatus(ctx context.Context, id int64, status Status) (Ticket, error)
 }
 
@@ -22,9 +23,9 @@ func (s *Service) Get(ctx context.Context, id int64) (Ticket, error) {
 }
 
 // List trả một trang ticket; next là nil khi đã hết.
-func (s *Service) List(ctx context.Context, status Status, cursor *Cursor, limit int) (page []Ticket, next *Cursor, err error) {
+func (s *Service) List(ctx context.Context, filter Filter, cursor *Cursor, limit int) (page []Ticket, next *Cursor, err error) {
 	// Lấy dư một dòng để biết còn trang sau mà không cần COUNT.
-	tickets, err := s.store.List(ctx, status, cursor, limit+1)
+	tickets, err := s.store.List(ctx, filter, cursor, limit+1)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -37,6 +38,10 @@ func (s *Service) List(ctx context.Context, status Status, cursor *Cursor, limit
 		tickets = []Ticket{} // JSON phải là [] chứ không phải null
 	}
 	return tickets, next, nil
+}
+
+func (s *Service) Counts(ctx context.Context) (map[Status]int, error) {
+	return s.store.Counts(ctx)
 }
 
 // SetStatus chỉ nhận open hoặc closed; pending do hệ thống đặt khi trả lời.

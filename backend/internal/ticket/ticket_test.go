@@ -36,7 +36,7 @@ type fakeStore struct {
 	n int
 }
 
-func (f fakeStore) List(_ context.Context, _ Status, _ *Cursor, limit int) ([]Ticket, error) {
+func (f fakeStore) List(_ context.Context, _ Filter, _ *Cursor, limit int) ([]Ticket, error) {
 	var out []Ticket
 	for i := range min(f.n, limit) {
 		out = append(out, Ticket{ID: int64(i + 1)})
@@ -50,12 +50,70 @@ func TestListPaging(t *testing.T) {
 		wantNext      bool
 	}{{0, 0, false}, {2, 2, false}, {3, 2, true}}
 	for _, tt := range tests {
-		page, next, err := NewService(fakeStore{n: tt.rows}).List(context.Background(), "", nil, 2)
+		page, next, err := NewService(fakeStore{n: tt.rows}).List(context.Background(), Filter{}, nil, 2)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if page == nil || len(page) != tt.wantLen || (next != nil) != tt.wantNext {
 			t.Errorf("rows=%d: page=%v next=%v", tt.rows, page, next)
+		}
+	}
+}
+
+func TestEscapeLike(t *testing.T) {
+	tests := map[string]string{
+		"đăng":   "đăng",
+		"100%":   `100\%`,
+		"a_b":    `a\_b`,
+		`C:\tmp`: `C:\\tmp`,
+		`\%_`:    `\\\%\_`,
+	}
+	for in, want := range tests {
+		if got := escapeLike(in); got != want {
+			t.Errorf("escapeLike(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// filterStore ghi lại filter mà handler truyền xuống.
+type filterStore struct {
+	Store
+	got *Filter
+}
+
+func (f filterStore) List(_ context.Context, filter Filter, _ *Cursor, _ int) ([]Ticket, error) {
+	*f.got = filter
+	return nil, nil
+}
+
+func TestListFilterParams(t *testing.T) {
+	long := strings.Repeat("ă", maxQueryRunes)
+	tests := []struct {
+		query    string
+		want     Filter
+		badField string
+	}{
+		{query: "", want: Filter{}},
+		{query: "q=+++&customerEmail=+", want: Filter{}},
+		{query: "status=open&q=+Đăng+&customerEmail=+A@Example.COM+",
+			want: Filter{Status: StatusOpen, Query: "Đăng", CustomerEmail: "a@example.com"}},
+		{query: "q=+" + long + "+", want: Filter{Query: long}},
+		{query: "q=" + long + "a", badField: "q"},
+		{query: "q=a%00b", badField: "q"},
+		{query: "q=%ff", badField: "q"},
+		{query: "customerEmail=%00", badField: "customerEmail"},
+		{query: "customerEmail=a%ff@example.com", badField: "customerEmail"},
+	}
+	for _, tt := range tests {
+		var got Filter
+		w := httptest.NewRecorder()
+		NewHandler(NewService(filterStore{got: &got})).List(w, httptest.NewRequest("GET", "/api/tickets?"+tt.query, nil))
+		if tt.badField != "" {
+			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"fields":{"`+tt.badField+`":`) {
+				t.Errorf("%q: got %d %s", tt.query, w.Code, w.Body)
+			}
+		} else if w.Code != http.StatusOK || got != tt.want {
+			t.Errorf("%q: got %d %+v, want %+v", tt.query, w.Code, got, tt.want)
 		}
 	}
 }

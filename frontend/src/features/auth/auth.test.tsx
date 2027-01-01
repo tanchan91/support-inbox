@@ -21,7 +21,7 @@ describe('đăng nhập', () => {
     await submitLogin(renderApp('/'))
 
     expect(await screen.findByRole('link', { name: /Khách A/ })).toBeTruthy()
-    expect(screen.getByText(user.name)).toBeTruthy()
+    expect(screen.getByRole('button', { name: `Tài khoản ${user.name}` })).toBeTruthy()
   })
 
   it('thất bại thì hiện thông báo của máy chủ', async () => {
@@ -55,8 +55,21 @@ describe('đăng nhập', () => {
     })
     const actions = renderApp('/')
 
-    await actions.click(await screen.findByRole('button', { name: 'Đăng xuất' }))
+    await actions.click(await screen.findByRole('button', { name: `Tài khoản ${user.name}` }))
+    await actions.click(await screen.findByRole('menuitem', { name: 'Đăng xuất' }))
 
     expect(await screen.findByLabelText('Mật khẩu')).toBeTruthy()
+  })
+  it('đăng nhập xong quay lại đúng hộp và từ khoá', async () => {
+    mockApi({
+      'GET /api/auth/me': unauthorized,
+      'POST /api/auth/login': () => json({ user }),
+      'GET /api/tickets': () => json({ tickets: [], nextCursor: null }),
+    })
+
+    await submitLogin(renderApp('/?box=closed&q=an'))
+
+    await screen.findByRole('heading', { name: 'Đã đóng' })
+    expect(screen.getByTestId('location').textContent).toBe('/?box=closed&q=an')
   })
 })

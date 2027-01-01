@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation } from 'react-router'
 import { vi } from 'vitest'
 import { createQueryClient } from '../api/queryClient'
 import type { Message, Ticket, User } from '../api/types'
@@ -46,17 +46,27 @@ export function apiError(status: number, code: string, message: string): Respons
 
 type Handler = (body: unknown, url: URL) => Response
 
+const defaults: Record<string, Handler> = {
+  'GET /api/tickets/counts': () => json({ counts: { open: 3, pending: 1, closed: 12 } }),
+}
+
 // Khoá có dạng "GET /api/tickets"; query string được đọc từ url trong handler.
 export function mockApi(routes: Record<string, Handler>) {
   const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, 'http://localhost')
     const key = `${init?.method ?? 'GET'} ${url.pathname}`
-    const handler = routes[key]
+    const handler = routes[key] ?? defaults[key]
     if (!handler) return apiError(404, 'not_found', `Chưa mock ${key}`)
     return handler(init?.body ? JSON.parse(String(init.body)) : undefined, url)
   })
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
+}
+
+// Cho test đọc được URL hiện tại.
+function LocationProbe() {
+  const { pathname, search } = useLocation()
+  return <output data-testid="location">{pathname + search}</output>
 }
 
 export function renderApp(path = '/') {
@@ -65,6 +75,7 @@ export function renderApp(path = '/') {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
         <App />
+        <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>,
   )

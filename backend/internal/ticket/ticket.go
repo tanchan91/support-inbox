@@ -47,6 +47,13 @@ var (
 	ErrInvalidCursor    = errors.New("invalid cursor")
 )
 
+// Filter là điều kiện lọc danh sách; trường rỗng nghĩa là không lọc theo trường đó.
+type Filter struct {
+	Status        Status
+	Query         string // tìm trong tên, email, tiêu đề và tin cuối
+	CustomerEmail string // khớp chính xác
+}
+
 // Cursor trỏ tới ticket cuối của trang trước (keyset pagination).
 type Cursor struct {
 	LastMessageAt time.Time

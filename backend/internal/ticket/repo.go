@@ -65,14 +65,27 @@ func (r *Repo) SetStatus(ctx context.Context, id int64, status Status) (Ticket, 
 	return t, err
 }
 
-// List trả tối đa limit ticket, mới nhất trước. status rỗng và cursor nil nghĩa là không lọc.
-func (r *Repo) List(ctx context.Context, status Status, cursor *Cursor, limit int) ([]Ticket, error) {
+// escapeLike để %, _ và \ do người dùng gõ được hiểu là ký tự thường trong LIKE.
+var escapeLike = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace
+
+// List trả tối đa limit ticket, mới nhất trước. Filter rỗng và cursor nil nghĩa là không lọc.
+func (r *Repo) List(ctx context.Context, filter Filter, cursor *Cursor, limit int) ([]Ticket, error) {
 	// Chỉ ghép tên cột cố định vào SQL; mọi giá trị đều đi qua tham số $n.
 	var where []string
 	var args []any
-	if status != "" {
-		args = append(args, status)
+	if filter.Status != "" {
+		args = append(args, filter.Status)
 		where = append(where, fmt.Sprintf("status = $%d", len(args)))
+	}
+	if filter.CustomerEmail != "" {
+		args = append(args, filter.CustomerEmail)
+		where = append(where, fmt.Sprintf("customer_email = $%d", len(args)))
+	}
+	if filter.Query != "" {
+		// ILIKE '%...%' phải quét tuần tự; với lượng ticket hiện tại là đủ nhanh nên chưa thêm index.
+		args = append(args, "%"+escapeLike(filter.Query)+"%")
+		where = append(where, fmt.Sprintf(`(customer_name ILIKE $%[1]d OR customer_email ILIKE $%[1]d
+			OR subject ILIKE $%[1]d OR last_message_preview ILIKE $%[1]d)`, len(args)))
 	}
 	if cursor != nil {
 		args = append(args, cursor.LastMessageAt, cursor.ID)
@@ -92,6 +105,25 @@ func (r *Repo) List(ctx context.Context, status Status, cursor *Cursor, limit in
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Ticket, error) {
 		return scan(row)
 	})
+}
+
+// Counts đếm ticket theo trạng thái; trạng thái không có ticket nào vẫn có mặt với số 0.
+func (r *Repo) Counts(ctx context.Context) (map[Status]int, error) {
+	rows, err := r.pool.Query(ctx, `SELECT status, count(*) FROM tickets GROUP BY status`)
+	if err != nil {
+		return nil, err
+	}
+	counts := map[Status]int{StatusOpen: 0, StatusPending: 0, StatusClosed: 0}
+	var status Status
+	var n int
+	_, err = pgx.ForEachRow(rows, []any{&status, &n}, func() error {
+		counts[status] = n
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return counts, nil
 }
 
 func scanOne(row pgx.Row) (Ticket, error) {

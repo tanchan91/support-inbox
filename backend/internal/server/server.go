@@ -57,6 +57,7 @@ func New(d Deps) (http.Handler, error) {
 	mux.HandleFunc("POST /api/inbound/messages", inbox.RequireToken(d.InboundToken, inboxHandler.Receive))
 
 	mux.HandleFunc("GET /api/tickets", user(ticketHandler.List))
+	mux.HandleFunc("GET /api/tickets/counts", user(ticketHandler.Counts))
 	mux.HandleFunc("GET /api/tickets/{id}", user(ticketHandler.Get))
 	mux.HandleFunc("PATCH /api/tickets/{id}", user(ticketHandler.Update))
 	mux.HandleFunc("GET /api/tickets/{id}/messages", user(inboxHandler.ListMessages))

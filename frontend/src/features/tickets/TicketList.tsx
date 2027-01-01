@@ -1,76 +1,140 @@
-import { useState } from 'react'
-import { NavLink } from 'react-router'
-import type { TicketStatus } from '../../api/types'
-import { ErrorNotice } from '../ErrorNotice'
-import { formatTime, STATUS_LABELS } from './format'
-import { useTicketList } from './queries'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { useMatch, useNavigate } from 'react-router'
+import { ErrorNotice } from '@/components/ErrorNotice'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useIsDesktop } from '@/hooks/useMediaQuery'
+import { useNow } from '@/hooks/useNow'
+import { useShortcuts } from '@/hooks/useShortcuts'
+import { cn } from '@/lib/cn'
+import { BOXES, useInboxParams } from './inboxParams'
+import { ListEmptyState } from './ListEmptyState'
+import { useTicketCounts, useTicketList } from './queries'
+import { TicketRow } from './TicketRow'
+import { TicketSearch } from './TicketSearch'
 
-const FILTERS: { value: TicketStatus | null; label: string }[] = [
-  { value: null, label: 'Tất cả' },
-  { value: 'open', label: STATUS_LABELS.open },
-  { value: 'pending', label: STATUS_LABELS.pending },
-  { value: 'closed', label: STATUS_LABELS.closed },
-]
+type Props = {
+  className?: string
+  // Nút mở thanh bên và nút tìm nhanh trên màn hình hẹp.
+  leading?: ReactNode
+  trailing?: ReactNode
+}
 
-export function TicketList() {
-  const [status, setStatus] = useState<TicketStatus | null>(null)
-  const list = useTicketList(status)
+export function TicketList({ className, leading, trailing }: Props) {
+  const { box, q, search } = useInboxParams()
+  const query = q.trim()
+  const list = useTicketList(box === 'all' ? undefined : box, query)
   const tickets = list.data?.pages.flatMap((page) => page.tickets)
+  const selectedId = Number(useMatch('/tickets/:ticketId')?.params.ticketId)
+  const navigate = useNavigate()
+  const now = useNow()
+  // Dưới 1024px thanh bên không có số (thu gọn hoặc ẩn trong ngăn kéo).
+  const isDesktop = useIsDesktop()
+  const counts = useTicketCounts().data
+  const count = box === 'all' ? counts && counts.open + counts.pending + counts.closed : counts?.[box]
+  const title = BOXES.find((item) => item.value === box)!.label
+
+  function selectByOffset(offset: 1 | -1) {
+    if (!tickets?.length) return
+    const index = tickets.findIndex((ticket) => ticket.id === selectedId)
+    // Ticket đang mở không nằm trong danh sách thì bắt đầu từ dòng đầu.
+    const next = index === -1 ? tickets[0] : tickets[index + offset]
+    if (next) navigate({ pathname: `/tickets/${next.id}`, search })
+  }
+
+  useShortcuts({ j: () => selectByOffset(1), k: () => selectByOffset(-1) })
 
   return (
-    <nav className="list-pane" aria-label="Danh sách ticket">
-      <div className="filters" role="group" aria-label="Lọc theo trạng thái">
-        {FILTERS.map((filter) => (
-          <button
-            key={filter.label}
-            type="button"
-            aria-pressed={status === filter.value}
-            onClick={() => setStatus(filter.value)}
-          >
-            {filter.label}
-          </button>
-        ))}
+    <section aria-label="Danh sách ticket" className={cn('flex min-h-0 flex-col md:border-r', className)}>
+      <header className="flex h-14 shrink-0 items-center gap-2 px-4">
+        {leading}
+        <div className="flex min-w-0 flex-1 items-baseline gap-2">
+          <h2 className="truncate text-base font-semibold">{title}</h2>
+          {!isDesktop && count !== undefined && (
+            <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+          )}
+        </div>
+        {trailing}
+      </header>
+      <div className="border-b px-4 pb-3">
+        <TicketSearch />
       </div>
 
-      <div className="scroll">
-        {list.isPending && <p className="state">Đang tải…</p>}
-        {list.isError && !list.isFetchNextPageError && (
-          <ErrorNotice error={list.error} onRetry={() => list.refetch()} />
+      {/* key: đổi hộp hoặc từ khoá thì cuộn lại từ đầu. */}
+      <ListScroll key={`${box} ${query}`} list={list}>
+        {list.isPending && <ListSkeleton />}
+        {list.isError && !list.data && (
+          <ErrorNotice className="p-4" error={list.error} onRetry={() => list.refetch()} />
         )}
-        {tickets?.length === 0 && <p className="state">Không có ticket nào.</p>}
-
-        <ul className="tickets">
+        {tickets?.length === 0 && !list.isPlaceholderData && <ListEmptyState />}
+        <ul>
           {tickets?.map((ticket) => (
-            <li key={ticket.id}>
-              <NavLink to={`/tickets/${ticket.id}`}>
-                <span className="row">
-                  <strong>{ticket.customerName}</strong>
-                  <time dateTime={ticket.lastMessageAt}>{formatTime(ticket.lastMessageAt)}</time>
-                </span>
-                <span className="subject">{ticket.subject}</span>
-                <span className="row">
-                  <span className="preview">{ticket.lastMessagePreview}</span>
-                  <span className={`status ${ticket.status}`}>{STATUS_LABELS[ticket.status]}</span>
-                </span>
-              </NavLink>
-            </li>
+            <TicketRow
+              key={ticket.id}
+              ticket={ticket}
+              search={search}
+              isSelected={ticket.id === selectedId}
+              showStatus={box === 'all' || query !== ''}
+              now={now}
+            />
           ))}
         </ul>
+      </ListScroll>
+    </section>
+  )
+}
 
-        {list.isFetchNextPageError && (
-          <ErrorNotice error={list.error} onRetry={() => list.fetchNextPage()} />
-        )}
-        {list.hasNextPage && (
-          <button
-            type="button"
-            className="load-more"
-            disabled={list.isFetchingNextPage}
-            onClick={() => list.fetchNextPage()}
-          >
-            {list.isFetchingNextPage ? 'Đang tải…' : 'Tải thêm'}
-          </button>
-        )}
-      </div>
-    </nav>
+// Vùng cuộn của danh sách, tự tải trang tiếp khi gần tới cuối.
+function ListScroll({ list, children }: { list: ReturnType<typeof useTicketList>; children: ReactNode }) {
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, isPlaceholderData, fetchNextPage } = list
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const moreRef = useRef<HTMLDivElement>(null)
+  const canLoad = hasNextPage && !isPlaceholderData
+  const autoLoad = canLoad && !isFetchingNextPage && !isFetchNextPageError
+
+  useEffect(() => {
+    if (!autoLoad || !moreRef.current || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) void fetchNextPage()
+      },
+      { root: scrollRef.current, rootMargin: '200px' },
+    )
+    observer.observe(moreRef.current)
+    return () => observer.disconnect()
+  }, [autoLoad, fetchNextPage])
+
+  return (
+    <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto" aria-busy={list.isPending}>
+      {children}
+      {isFetchNextPageError && (
+        <ErrorNotice className="p-4" error={list.error!} onRetry={() => fetchNextPage()} />
+      )}
+      {canLoad && (
+        <div ref={moreRef} className="flex justify-center p-3">
+          <Button variant="ghost" disabled={isFetchingNextPage} onClick={() => fetchNextPage()}>
+            {isFetchingNextPage ? 'Đang tải…' : 'Tải thêm'}
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ListSkeleton() {
+  return (
+    <div role="status">
+      <span className="sr-only">Đang tải danh sách…</span>
+      {[1, 2, 3, 4, 5].map((row) => (
+        <div key={row} className="flex gap-3 border-b px-4 py-3">
+          <Skeleton className="size-8 rounded-full" />
+          <div className="flex-1 space-y-2 py-1">
+            <Skeleton className="h-3 w-1/2" />
+            <Skeleton className="h-3 w-4/5" />
+            <Skeleton className="h-3 w-2/3" />
+          </div>
+        </div>
+      ))}
+    </div>
   )
 }

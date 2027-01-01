@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, ApiError } from '../../api/client'
-import { endSession, ME_KEY } from '../../api/queryClient'
-import type { User } from '../../api/types'
+import { toast } from 'sonner'
+import { api, ApiError } from '@/api/client'
+import { endSession, ME_KEY } from '@/api/queryClient'
+import type { User } from '@/api/types'
 
 // data: User khi đã đăng nhập, null khi chưa.
 export function useMe() {
@@ -32,5 +33,6 @@ export function useLogout() {
   return useMutation({
     mutationFn: api.logout,
     onSuccess: () => endSession(queryClient),
+    onError: (error) => toast.error(error.message),
   })
 }

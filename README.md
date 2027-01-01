@@ -12,6 +12,12 @@ docker compose up --build
 
 Mở <http://localhost:3000>, đăng nhập bằng tài khoản demo `agent@example.com` / `local-agent-password`.
 
+Nạp 28 hội thoại mẫu qua API (cần Node 24+; chạy lại không sinh bản trùng):
+
+```powershell
+node examples/seed-demo.mjs
+```
+
 Giả làm khách gửi tin (chạy từ thư mục gốc):
 
 ```powershell
@@ -49,7 +55,7 @@ flowchart LR
 
 `ticket` và `conversation` không import nhau. `inbox` tự khai báo interface nhỏ cho thứ nó cần, nên unit test dùng được bản giả, và tuần 2 thay lời gọi trực tiếp bằng queue mà ít phải sửa phần nghiệp vụ.
 
-Hợp đồng API: [docs/api.md](docs/api.md).
+Hợp đồng API: [docs/api.md](docs/api.md). Đặc tả giao diện: [docs/design.md](docs/design.md).
 
 ## Vì sao chọn như vậy
 
@@ -68,6 +74,12 @@ Hợp đồng API: [docs/api.md](docs/api.md).
 **JWT trong cookie `HttpOnly`, `SameSite=Strict`.** JavaScript không đọc được token nên lỗi XSS không lấy được phiên, khác với `localStorage`. `SameSite` chặn trang khác gửi kèm cookie (CSRF). Mỗi request vẫn đọc lại người dùng từ database để tài khoản đã xoá không dùng tiếp được. Hạn chế: đăng xuất chỉ xoá cookie, token đã bị lộ vẫn sống tới khi hết 12 giờ.
 
 **Cursor thay vì `OFFSET`.** Danh sách sắp theo tin mới nhất nên thứ tự đổi liên tục. `OFFSET` dễ lặp hoặc sót dòng khi có tin chen vào và chậm dần ở trang sâu. Cursor gồm `(last_message_at, id)`; `id` để phân biệt các dòng trùng giờ. Ticket vừa có tin mới sẽ nhảy lên trang đầu, nên phải tải lại danh sách mới thấy.
+
+**Tailwind CSS, Radix UI và component để trong repo.** Radix lo phần khó và dễ sai của menu, hộp thoại, tooltip: giữ focus, phím Esc, trình đọc màn hình. Tailwind cùng token màu trong `src/index.css` lo hình thức, nên đổi chế độ tối chỉ là đổi giá trị biến. Các component ở `src/components/ui` viết theo kiểu shadcn: mã nằm trong dự án, sửa được trực tiếp, không bị bó theo giao diện của một bộ UI có sẵn.
+
+**Hộp đang xem và từ khoá nằm trên URL, không nằm trong state.** Tải lại trang, nút quay lại và gửi link cho đồng nghiệp đều giữ đúng ngữ cảnh.
+
+**Tìm kiếm bằng `ILIKE`, chưa có index.** Chỉ tìm trong tên, email, tiêu đề và tin cuối, không tìm toàn bộ hội thoại. Với vài nghìn ticket thì quét tuần tự là đủ; khi chậm thì thêm index `pg_trgm`.
 
 **TanStack Query và polling 5 giây.** Thư viện lo cache, trạng thái tải, lỗi và tải lại. Polling là giải pháp tạm, tuần 2 thay bằng WebSocket.
 

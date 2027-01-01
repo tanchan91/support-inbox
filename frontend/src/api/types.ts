@@ -25,3 +25,11 @@ export type Message = {
 }
 
 export type TicketPage = { tickets: Ticket[]; nextCursor: string | null }
+
+export type TicketCounts = Record<TicketStatus, number>
+
+export type TicketFilter = {
+  status?: TicketStatus
+  q?: string
+  customerEmail?: string
+}

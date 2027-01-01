@@ -1,4 +1,4 @@
-import type { Message, Ticket, TicketPage, TicketStatus, User } from './types'
+import type { Message, Ticket, TicketCounts, TicketFilter, TicketPage, User } from './types'
 
 export class ApiError extends Error {
   readonly status: number
@@ -56,13 +56,16 @@ export const api = {
   logout: () => request<void>('POST', '/auth/logout'),
   me: () => request<{ user: User }>('GET', '/auth/me'),
 
-  listTickets: (status: TicketStatus | null, cursor: string | null) => {
+  listTickets: (filter: TicketFilter, cursor: string | null) => {
     const params = new URLSearchParams()
-    if (status) params.set('status', status)
+    if (filter.status) params.set('status', filter.status)
+    if (filter.q) params.set('q', filter.q)
+    if (filter.customerEmail) params.set('customerEmail', filter.customerEmail)
     if (cursor) params.set('cursor', cursor)
     const query = params.toString()
     return request<TicketPage>('GET', query ? `/tickets?${query}` : '/tickets')
   },
+  ticketCounts: () => request<{ counts: TicketCounts }>('GET', '/tickets/counts'),
   getTicket: (id: number) => request<{ ticket: Ticket }>('GET', `/tickets/${id}`),
   setTicketStatus: (id: number, status: 'open' | 'closed') =>
     request<{ ticket: Ticket }>('PATCH', `/tickets/${id}`, { status }),

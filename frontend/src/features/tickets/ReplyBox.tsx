@@ -1,17 +1,25 @@
-import type { FormEvent } from 'react'
-import { ErrorNotice } from '../ErrorNotice'
+import { SendHorizontal } from 'lucide-react'
+import { useRef, type FormEvent, type KeyboardEvent } from 'react'
+import TextareaAutosize from 'react-textarea-autosize'
+import { ErrorNotice } from '@/components/ErrorNotice'
+import { Button } from '@/components/ui/button'
+import { Kbd } from '@/components/ui/kbd'
+import { useShortcuts } from '@/hooks/useShortcuts'
+import { MOD_KEY } from '@/lib/platform'
 import { useDrafts } from './drafts'
 import { useSendMessage } from './queries'
 
 export function ReplyBox({ ticketId }: { ticketId: number }) {
   const { drafts, saveDraft } = useDrafts()
-  const { send, error, isSending } = useSendMessage(ticketId)
+  const { send, error, isSending, isBusy } = useSendMessage(ticketId)
   const draft = drafts[ticketId] ?? { body: '' }
   const canSend = draft.body.trim() !== '' && !isSending
+  const inputRef = useRef<HTMLTextAreaElement>(null)
 
-  function handleSubmit(event: FormEvent) {
-    event.preventDefault()
-    if (!canSend) return
+  useShortcuts({ r: () => inputRef.current?.focus() })
+
+  function submit() {
+    if (!canSend || isBusy()) return
     // randomUUID chỉ có trong secure context (HTTPS hoặc localhost).
     const attempt =
       draft.attempt?.body === draft.body
@@ -21,20 +29,50 @@ export function ReplyBox({ ticketId }: { ticketId: number }) {
     send(attempt)
   }
 
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault()
+    submit()
+  }
+
+  function handleKeyDown(event: KeyboardEvent) {
+    if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return
+    // Bộ gõ tiếng Việt đang ghép chữ, hoặc phím bị giữ: không gửi.
+    if (event.nativeEvent.isComposing || event.repeat) return
+    event.preventDefault()
+    submit()
+  }
+
   return (
-    <form className="reply" onSubmit={handleSubmit}>
-      {error && <ErrorNotice error={error} />}
-      <label htmlFor="reply">Nội dung trả lời</label>
-      <textarea
-        id="reply"
-        rows={4}
-        value={draft.body}
-        readOnly={isSending}
-        onChange={(event) => saveDraft(ticketId, { ...draft, body: event.target.value })}
-      />
-      <button type="submit" className="primary" disabled={!canSend}>
-        {isSending ? 'Đang gửi…' : 'Gửi'}
-      </button>
+    <form onSubmit={handleSubmit} className="shrink-0 overflow-hidden border-t bg-background px-2 py-3 [scrollbar-gutter:stable_both-edges] md:px-4">
+      {/* Cùng cột 760px và cùng lề với vùng tin nhắn phía trên. */}
+      <div className="mx-auto max-w-[760px]">
+        {error && <ErrorNotice className="mb-2" error={error} onRetry={canSend ? submit : undefined} />}
+        <div className="rounded-lg border border-control focus-within:outline-2 focus-within:outline-primary">
+          <TextareaAutosize
+            ref={inputRef}
+            aria-label="Nội dung trả lời"
+            placeholder="Viết trả lời…"
+            minRows={2}
+            maxLength={10000}
+            className="block max-h-[calc(40dvh-4rem)] w-full resize-none bg-transparent px-3 pt-2 outline-none placeholder:text-muted-foreground max-md:text-base"
+            value={draft.body}
+            readOnly={isSending}
+            onChange={(event) => saveDraft(ticketId, { ...draft, body: event.target.value })}
+            onKeyDown={handleKeyDown}
+          />
+          <div className="flex items-center justify-end gap-3 p-2">
+            <span className="flex items-center gap-1 text-xs text-muted-foreground max-md:hidden">
+              <Kbd>{MOD_KEY}</Kbd>
+              <Kbd>Enter</Kbd>
+              để gửi
+            </span>
+            <Button type="submit" variant="primary" disabled={!canSend}>
+              <SendHorizontal className="size-4" aria-hidden="true" />
+              {isSending ? 'Đang gửi…' : 'Gửi trả lời'}
+            </Button>
+          </div>
+        </div>
+      </div>
     </form>
   )
 }

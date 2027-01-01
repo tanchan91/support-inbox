@@ -13,10 +13,13 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -391,4 +394,119 @@ func TestPaginationWithEqualTimestamps(t *testing.T) {
 	if len(seen) != len(want) {
 		t.Fatalf("saw %d tickets, want %d", len(seen), len(want))
 	}
+}
+
+// insertTicket chèn thẳng một ticket để test điều khiển được mọi cột.
+func (a *app) insertTicket(t *testing.T, email, name, subject, preview, status string, at time.Time) int64 {
+	t.Helper()
+	var id int64
+	err := a.pool.QueryRow(context.Background(), `
+		INSERT INTO tickets (channel, customer_email, customer_name, subject, last_message_preview, status, last_message_at)
+		VALUES ('web', $1, $2, $3, $4, $5, $6) RETURNING id`,
+		email, name, subject, preview, status, at).Scan(&id)
+	must(t, err)
+	return id
+}
+
+// listIDs đi hết các trang của danh sách và trả về id theo đúng thứ tự nhận được.
+func (a *app) listIDs(t *testing.T, params url.Values) []int64 {
+	t.Helper()
+	ids := []int64{}
+	for range 20 {
+		var page ticketPage
+		a.do(t, "GET", "/api/tickets?"+params.Encode(), nil, 200, &page)
+		for _, tk := range page.Tickets {
+			ids = append(ids, tk.ID)
+		}
+		if page.NextCursor == nil {
+			return ids
+		}
+		params.Set("cursor", *page.NextCursor)
+	}
+	t.Fatal("pagination does not end")
+	return nil
+}
+
+func TestSearchAndFilter(t *testing.T) {
+	a := newApp(t, time.Now)
+	a.login(t)
+	base := time.Date(2027, 1, 1, 9, 0, 0, 0, time.UTC)
+	at := func(minute int) time.Time { return base.Add(time.Duration(minute) * time.Minute) }
+
+	byName := a.insertTicket(t, "n@example.com", "Đặng Thị Zulu", "s1", "p1", "open", at(1))
+	byEmail := a.insertTicket(t, "kilo@example.com", "B", "s2", "p2", "open", at(2))
+	bySubject := a.insertTicket(t, "s@example.com", "C", "Không ĐĂNG nhập được", "p3", "pending", at(3))
+	byPreview := a.insertTicket(t, "p@example.com", "D", "s4", "tôi muốn đăng ký", "open", at(4))
+	percent := a.insertTicket(t, "x@example.com", "E", "Giảm 50% phí", "p5", "closed", at(5))
+	underscore := a.insertTicket(t, "y@example.com", "F", "mã a_b", "p6", "open", at(6))
+	backslash := a.insertTicket(t, "z@example.com", "G", `C:\temp`, "p7", "open", at(7))
+	// Mồi nhử: sẽ khớp nhầm nếu % hoặc _ bị hiểu là ký tự đại diện.
+	a.insertTicket(t, "w@example.com", "H", "Giảm 500 phí, mã axb", "p8", "closed", at(8))
+	// Cùng khách với byEmail nhưng đã đóng.
+	oldByEmail := a.insertTicket(t, "kilo@example.com", "B", "s9", "p9", "closed", at(0))
+
+	// want xếp mới nhất trước.
+	tests := []struct {
+		params url.Values
+		want   []int64
+	}{
+		{url.Values{"q": {"ZULU"}}, []int64{byName}},
+		{url.Values{"q": {"đặng thị"}}, []int64{byName}},
+		{url.Values{"q": {"KILO@"}}, []int64{byEmail, oldByEmail}},
+		{url.Values{"q": {"không đăng"}}, []int64{bySubject}},
+		{url.Values{"q": {"MUỐN ĐĂNG"}}, []int64{byPreview}},
+		{url.Values{"q": {" ĐĂNG "}}, []int64{byPreview, bySubject}},
+		{url.Values{"q": {"%"}}, []int64{percent}},
+		{url.Values{"q": {"50%"}}, []int64{percent}},
+		{url.Values{"q": {"_"}}, []int64{underscore}},
+		{url.Values{"q": {"a_b"}}, []int64{underscore}},
+		{url.Values{"q": {`\`}}, []int64{backslash}},
+		{url.Values{"q": {"không có gì"}}, []int64{}},
+		{url.Values{"q": {"đăng"}, "status": {"open"}}, []int64{byPreview}},
+		{url.Values{"q": {"đăng"}, "limit": {"1"}}, []int64{byPreview, bySubject}},
+		{url.Values{"q": {"example.com"}, "status": {"open"}, "limit": {"2"}},
+			[]int64{backslash, underscore, byPreview, byEmail, byName}},
+		{url.Values{"customerEmail": {" KILO@Example.com "}}, []int64{byEmail, oldByEmail}},
+		{url.Values{"customerEmail": {"kilo@example.com"}, "limit": {"1"}}, []int64{byEmail, oldByEmail}},
+		{url.Values{"customerEmail": {"kilo@example.com"}, "status": {"closed"}}, []int64{oldByEmail}},
+		{url.Values{"customerEmail": {"kilo@example.com"}, "q": {"s9"}}, []int64{oldByEmail}},
+		{url.Values{"customerEmail": {"ilo@example.com"}}, []int64{}},
+	}
+	for _, tt := range tests {
+		query := tt.params.Encode()
+		if got := a.listIDs(t, tt.params); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: got %v, want %v", query, got, tt.want)
+		}
+	}
+
+	var apiErr errorBody
+	for _, query := range []string{"q=%00", "q=%ff", "customerEmail=%00", "customerEmail=%ff"} {
+		a.do(t, "GET", "/api/tickets?"+query, nil, 400, &apiErr)
+		if apiErr.Error.Code != "invalid_request" {
+			t.Errorf("%s: code %q", query, apiErr.Error.Code)
+		}
+	}
+}
+
+func TestTicketCounts(t *testing.T) {
+	a := newApp(t, time.Now)
+	a.do(t, "GET", "/api/tickets/counts", nil, 401, nil)
+	a.login(t)
+
+	check := func(open, pending, closed int) {
+		t.Helper()
+		var out struct {
+			Counts map[string]int `json:"counts"`
+		}
+		a.do(t, "GET", "/api/tickets/counts", nil, 200, &out)
+		want := map[string]int{"open": open, "pending": pending, "closed": closed}
+		if !maps.Equal(out.Counts, want) {
+			t.Fatalf("counts: got %v, want %v", out.Counts, want)
+		}
+	}
+	check(0, 0, 0)
+	a.insertTicket(t, "a@example.com", "A", "s", "p", "open", time.Now())
+	a.insertTicket(t, "b@example.com", "B", "s", "p", "open", time.Now())
+	a.insertTicket(t, "c@example.com", "C", "s", "p", "closed", time.Now())
+	check(2, 0, 1)
 }

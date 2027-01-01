@@ -3,10 +3,15 @@ package ticket
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"support-inbox/backend/internal/httpx"
 )
+
+const maxQueryRunes = 100
 
 type Handler struct {
 	service *Service
@@ -26,6 +31,22 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, httpx.Invalid("Tham số không hợp lệ", map[string]string{"status": "phải là open, pending hoặc closed"}))
 		return
 	}
+
+	search, err := textParam(q, "q")
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	if utf8.RuneCountInString(search) > maxQueryRunes {
+		httpx.WriteError(w, r, httpx.Invalid("Tham số không hợp lệ", map[string]string{"q": "tối đa 100 ký tự"}))
+		return
+	}
+	email, err := textParam(q, "customerEmail")
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	filter := Filter{Status: status, Query: search, CustomerEmail: strings.ToLower(email)}
 
 	limit := 20
 	if v := q.Get("limit"); v != "" {
@@ -47,7 +68,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		cursor = &c
 	}
 
-	tickets, next, err := h.service.List(r.Context(), status, cursor, limit)
+	tickets, next, err := h.service.List(r.Context(), filter, cursor, limit)
 	if err != nil {
 		httpx.WriteError(w, r, HTTPError(err))
 		return
@@ -61,6 +82,25 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		resp.NextCursor = &s
 	}
 	httpx.JSON(w, http.StatusOK, resp)
+}
+
+func (h *Handler) Counts(w http.ResponseWriter, r *http.Request) {
+	counts, err := h.service.Counts(r.Context())
+	if err != nil {
+		httpx.WriteError(w, r, HTTPError(err))
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]map[Status]int{"counts": counts})
+}
+
+// textParam đọc một tham số chữ và trim. Query string có thể mang %00 hoặc %ff,
+// PostgreSQL không nhận các byte này nên phải chặn ở đây để trả 400 thay vì 500.
+func textParam(q url.Values, name string) (string, error) {
+	v := q.Get(name)
+	if !utf8.ValidString(v) || strings.ContainsRune(v, 0) {
+		return "", httpx.Invalid("Tham số không hợp lệ", map[string]string{name: "chứa ký tự không hợp lệ"})
+	}
+	return strings.TrimSpace(v), nil
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
