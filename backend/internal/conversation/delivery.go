@@ -28,6 +28,19 @@ func (r *Repo) ClaimPending(ctx context.Context, now time.Time, lease time.Durat
 	return r.findOneAndUpdate(ctx, filter, update, opts)
 }
 
+// CountPending counts the messages waiting to be sent, retries included.
+func (r *Repo) CountPending(ctx context.Context) (int64, error) {
+	return r.messages.CountDocuments(ctx, bson.D{{Key: "delivery.status", Value: DeliveryPending}},
+		options.Count().SetHint("pending_delivery"))
+}
+
+// OldestPending is when the longest waiting of those messages was created, or ErrNotFound.
+func (r *Repo) OldestPending(ctx context.Context) (time.Time, error) {
+	m, err := r.findOne(ctx, bson.D{{Key: "delivery.status", Value: DeliveryPending}},
+		options.FindOne().SetSort(bson.D{{Key: "createdAt", Value: 1}, {Key: "_id", Value: 1}}))
+	return m.CreatedAt, err
+}
+
 // MarkSent, MarkFailed and ScheduleRetry record the result of one attempt. attempts is
 // the value returned by ClaimPending: a sender that hung past its lease no longer
 // matches, so it cannot overwrite a newer result.

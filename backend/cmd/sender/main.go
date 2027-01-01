@@ -14,6 +14,7 @@ import (
 	"support-inbox/backend/internal/database"
 	"support-inbox/backend/internal/httpx"
 	"support-inbox/backend/internal/mailer"
+	"support-inbox/backend/internal/metrics"
 	"support-inbox/backend/internal/realtime"
 	"support-inbox/backend/internal/sender"
 	"support-inbox/backend/internal/ticket"
@@ -39,6 +40,10 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	}
 	defer rdb.Close()
 
+	metrics.Pool(pool)
+	messages := conversation.NewRepo(mongoDB)
+	metrics.PendingDeliveries(messages, logger)
+
 	smtp := mailer.New(mailer.Config{
 		Addr:     cfg.SMTPAddr,
 		Username: cfg.SMTPUsername,
@@ -46,7 +51,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		StartTLS: cfg.SMTPStartTLS,
 		From:     cfg.MailFrom,
 	})
-	loop := sender.New(conversation.NewRepo(mongoDB), ticket.NewRepo(pool), smtp,
+	loop := sender.New(messages, ticket.NewRepo(pool), smtp,
 		realtime.NewPublisher(rdb, realtime.Channel, logger), sender.DefaultTiming, logger)
 
 	// SMTP is not part of readyz: when the mail server is down, messages just wait.
@@ -67,5 +72,5 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		<-done
 	}()
 
-	return app.Serve(ctx, cfg.HTTPAddr, httpx.Wrap(mux, logger), logger)
+	return app.Serve(ctx, cfg.HTTPAddr, httpx.Wrap(httpx.Measure(mux), logger), logger)
 }

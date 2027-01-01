@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: support-inbox
+    # The file in the repository is the source of truth.
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards

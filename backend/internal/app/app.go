@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+
 	"support-inbox/backend/internal/config"
 	"support-inbox/backend/internal/httpx"
 )
@@ -87,8 +89,9 @@ func Serve(ctx context.Context, addr string, handler http.Handler, logger *slog.
 // Check returns an error when a dependency is not ready.
 type Check func(context.Context) error
 
-// Health registers /healthz and /readyz.
+// Health registers /healthz, /readyz and /metrics.
 func Health(mux *http.ServeMux, logger *slog.Logger, checks ...Check) {
+	mux.Handle("GET /metrics", promhttp.Handler())
 	// healthz does not touch dependencies: if the database is down, restarting the
 	// process does not help.
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {

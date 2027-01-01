@@ -29,6 +29,7 @@ import (
 	"support-inbox/backend/internal/gemini"
 	"support-inbox/backend/internal/httpx"
 	"support-inbox/backend/internal/knowledge"
+	"support-inbox/backend/internal/metrics"
 	"support-inbox/backend/internal/realtime"
 	"support-inbox/backend/internal/ticket"
 	documents "support-inbox/backend/knowledge"
@@ -64,7 +65,10 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	} else if agent, err = newAgent(ctx, cfg.AI, store); err != nil {
 		return err
 	}
-	loop := assistant.NewLoop(draft.NewRepo(pool), ticket.NewRepo(pool), conversation.NewRepo(mongoDB),
+	metrics.Pool(pool)
+	drafts := draft.NewRepo(pool)
+	metrics.DraftOutcomes(drafts, logger)
+	loop := assistant.NewLoop(drafts, ticket.NewRepo(pool), conversation.NewRepo(mongoDB),
 		realtime.NewPublisher(rdb, realtime.Channel, logger), agent, assistant.DefaultTiming, logger)
 
 	// Gemini and Ollama are not part of readyz: without them the process still runs.
@@ -83,7 +87,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		running.Wait()
 	}()
 
-	return app.Serve(ctx, cfg.HTTPAddr, httpx.Wrap(mux, logger), logger)
+	return app.Serve(ctx, cfg.HTTPAddr, httpx.Wrap(httpx.Measure(mux), logger), logger)
 }
 
 // openKnowledge makes the document index match the documents built into this binary.

@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 
 	"support-inbox/backend/internal/auth"
 )
@@ -15,6 +17,16 @@ const (
 	pingInterval = 30 * time.Second
 	writeTimeout = 5 * time.Second
 )
+
+const (
+	audienceAgent    = "agent"
+	audienceCustomer = "customer"
+)
+
+var connections = promauto.NewGaugeVec(prometheus.GaugeOpts{
+	Name: "websocket_connections",
+	Help: "Open WebSocket connections.",
+}, []string{"audience"})
 
 var (
 	ready  = []byte(`{"type":"ready"}`)
@@ -52,6 +64,14 @@ func Serve(w http.ResponseWriter, r *http.Request, hub *Hub, topic string, limit
 		return
 	}
 	defer done()
+
+	audience := audienceAgent
+	if topic != "" {
+		audience = audienceCustomer
+	}
+	open := connections.WithLabelValues(audience)
+	open.Inc()
+	defer open.Dec()
 
 	// The socket lives much longer than a request deadline. CloseRead reads in the
 	// background to handle ping/pong/close; its ctx is canceled when the connection

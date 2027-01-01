@@ -96,5 +96,5 @@ func New(d Deps) (http.Handler, error) {
 
 	mux.HandleFunc("/", app.NotFound)
 
-	return httpx.Wrap(httpx.Timeout(mux, requestTimeout), d.Logger), nil
+	return httpx.Wrap(httpx.Timeout(httpx.Measure(mux), requestTimeout), d.Logger), nil
 }

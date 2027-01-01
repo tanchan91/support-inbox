@@ -1,0 +1,34 @@
+# See docs/monitoring.md.
+global:
+  scrape_interval: 5s
+  scrape_timeout: 4s
+  evaluation_interval: 5s
+
+rule_files:
+  - alerts.yml
+
+# DNS returns one address per container, so every copy made by --scale is scraped. The
+# job name is the process name; ServiceDown in alerts.yml lists the same names.
+scrape_configs:
+  - job_name: api
+    dns_sd_configs:
+      - {names: [api], type: A, port: 8080, refresh_interval: 5s}
+  - job_name: intake
+    dns_sd_configs:
+      - {names: [intake], type: A, port: 8080, refresh_interval: 5s}
+  - job_name: worker
+    dns_sd_configs:
+      - {names: [worker], type: A, port: 8080, refresh_interval: 5s}
+  - job_name: sender
+    dns_sd_configs:
+      - {names: [sender], type: A, port: 8080, refresh_interval: 5s}
+  - job_name: assistant
+    dns_sd_configs:
+      - {names: [assistant], type: A, port: 8080, refresh_interval: 5s}
+  - job_name: rabbitmq
+    # Only the depth of each queue: the full per-object metrics are far more series.
+    metrics_path: /metrics/detailed
+    params:
+      family: [queue_coarse_metrics]
+    static_configs:
+      - targets: ["rabbitmq:15692"]

@@ -15,6 +15,7 @@ import (
 	"support-inbox/backend/internal/config"
 	"support-inbox/backend/internal/conversation"
 	"support-inbox/backend/internal/database"
+	"support-inbox/backend/internal/metrics"
 	"support-inbox/backend/internal/realtime"
 	"support-inbox/backend/internal/server"
 	"support-inbox/backend/internal/ticket"
@@ -39,6 +40,8 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		return err
 	}
 	defer rdb.Close()
+
+	metrics.Pool(pool)
 
 	hub, chatHub := realtime.NewHub(), realtime.NewHub()
 	handler, err := server.New(server.Deps{

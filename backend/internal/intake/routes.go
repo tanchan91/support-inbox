@@ -15,7 +15,7 @@ func Routes(options Options, client *broker.Client, topology broker.Topology, lo
 	app.Health(mux, logger, client.Ready)
 	newHandlers(options, client, topology.Main(), logger).register(mux)
 	mux.HandleFunc("/", app.NotFound)
-	return httpx.Wrap(mux, logger)
+	return httpx.Wrap(httpx.Measure(mux), logger)
 }
 
 func (h *handlers) register(mux *http.ServeMux) {

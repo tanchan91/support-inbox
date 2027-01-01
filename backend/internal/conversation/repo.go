@@ -98,9 +98,9 @@ func (r *Repo) FindByClientID(ctx context.Context, ticketID int64, clientMessage
 	return r.findOne(ctx, bson.D{{Key: "ticketId", Value: ticketID}, {Key: "clientMessageId", Value: clientMessageID}})
 }
 
-func (r *Repo) findOne(ctx context.Context, filter bson.D) (Message, error) {
+func (r *Repo) findOne(ctx context.Context, filter bson.D, opts ...options.Lister[options.FindOneOptions]) (Message, error) {
 	var doc document
-	err := r.messages.FindOne(ctx, filter).Decode(&doc)
+	err := r.messages.FindOne(ctx, filter, opts...).Decode(&doc)
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return Message{}, ErrNotFound
 	}

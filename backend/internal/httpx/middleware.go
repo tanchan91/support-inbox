@@ -63,6 +63,10 @@ func Wrap(next http.Handler, logger *slog.Logger) http.Handler {
 					})
 				}
 			}
+			// Probes and scrapes arrive every few seconds: log them only when they fail.
+			if probePaths[r.URL.Path] && sw.status < http.StatusBadRequest {
+				return
+			}
 			logger.Info("request",
 				"request_id", id,
 				"method", r.Method,

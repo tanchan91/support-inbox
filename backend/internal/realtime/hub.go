@@ -24,6 +24,9 @@ type Hub struct {
 }
 
 func NewHub() *Hub {
+	// So that both series exist before the first client connects.
+	connections.WithLabelValues(audienceAgent)
+	connections.WithLabelValues(audienceCustomer)
 	return &Hub{clients: map[chan []byte]string{}}
 }
 

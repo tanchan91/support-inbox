@@ -1,0 +1,408 @@
+# promtool test rules: a firing and a quiet case for every alert in alerts.yml.
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 30s
+
+tests:
+  - name: "ServiceDown: every process answers"
+    interval: 30s
+    input_series:
+      - {series: 'up{job="api", instance="api-1"}', values: '1x40'}
+      - {series: 'up{job="intake", instance="intake-1"}', values: '1x40'}
+      - {series: 'up{job="worker", instance="worker-1"}', values: '1x40'}
+      - {series: 'up{job="sender", instance="sender-1"}', values: '1x40'}
+      - {series: 'up{job="assistant", instance="assistant-1"}', values: '1x40'}
+      - {series: 'up{job="rabbitmq", instance="rabbitmq-1"}', values: '1x40'}
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ServiceDown
+        exp_alerts: []
+  - name: "ServiceDown: one copy of two still answers"
+    interval: 30s
+    input_series:
+      - {series: 'up{job="api", instance="api-1"}', values: '1x40'}
+      - {series: 'up{job="intake", instance="intake-1"}', values: '1x40'}
+      - {series: 'up{job="worker", instance="worker-1"}', values: '1x40'}
+      - {series: 'up{job="sender", instance="sender-1"}', values: '1x40'}
+      - {series: 'up{job="assistant", instance="assistant-1"}', values: '1x40'}
+      - {series: 'up{job="rabbitmq", instance="rabbitmq-1"}', values: '1x40'}
+      - {series: 'up{job="worker", instance="worker-2"}', values: '0x40'}
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ServiceDown
+        exp_alerts: []
+  - name: "ServiceDown: api fails its scrapes"
+    interval: 30s
+    input_series:
+      - {series: 'up{job="api", instance="api-1"}', values: '0x40'}
+      - {series: 'up{job="intake", instance="intake-1"}', values: '1x40'}
+      - {series: 'up{job="worker", instance="worker-1"}', values: '1x40'}
+      - {series: 'up{job="sender", instance="sender-1"}', values: '1x40'}
+      - {series: 'up{job="assistant", instance="assistant-1"}', values: '1x40'}
+      - {series: 'up{job="rabbitmq", instance="rabbitmq-1"}', values: '1x40'}
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: {"job":"api"}
+            exp_annotations:
+              summary: "api không trả lời"
+              description: "Không còn bản nào của api trả lời trong 1 phút. Chạy `docker compose ps` rồi xem log của tiến trình đó."
+  - name: "ServiceDown: api is gone from DNS"
+    interval: 30s
+    input_series:
+      - {series: 'up{job="intake", instance="intake-1"}', values: '1x40'}
+      - {series: 'up{job="worker", instance="worker-1"}', values: '1x40'}
+      - {series: 'up{job="sender", instance="sender-1"}', values: '1x40'}
+      - {series: 'up{job="assistant", instance="assistant-1"}', values: '1x40'}
+      - {series: 'up{job="rabbitmq", instance="rabbitmq-1"}', values: '1x40'}
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: {"job":"api"}
+            exp_annotations:
+              summary: "api không trả lời"
+              description: "Không còn bản nào của api trả lời trong 1 phút. Chạy `docker compose ps` rồi xem log của tiến trình đó."
+  - name: "ServiceDown: intake fails its scrapes"
+    interval: 30s
+    input_series:
+      - {series: 'up{job="api", instance="api-1"}', values: '1x40'}
+      - {series: 'up{job="intake", instance="intake-1"}', values: '0x40'}
+      - {series: 'up{job="worker", instance="worker-1"}', values: '1x40'}
+      - {series: 'up{job="sender", instance="sender-1"}', values: '1x40'}
+      - {series: 'up{job="assistant", instance="assistant-1"}', values: '1x40'}
+      - {series: 'up{job="rabbitmq", instance="rabbitmq-1"}', values: '1x40'}
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: {"job":"intake"}
+            exp_annotations:
+              summary: "intake không trả lời"
+              description: "Không còn bản nào của intake trả lời trong 1 phút. Chạy `docker compose ps` rồi xem log của tiến trình đó."
+  - name: "ServiceDown: intake is gone from DNS"
+    interval: 30s
+    input_series:
+      - {series: 'up{job="api", instance="api-1"}', values: '1x40'}
+      - {series: 'up{job="worker", instance="worker-1"}', values: '1x40'}
+      - {series: 'up{job="sender", instance="sender-1"}', values: '1x40'}
+      - {series: 'up{job="assistant", instance="assistant-1"}', values: '1x40'}
+      - {series: 'up{job="rabbitmq", instance="rabbitmq-1"}', values: '1x40'}
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: {"job":"intake"}
+            exp_annotations:
+              summary: "intake không trả lời"
+              description: "Không còn bản nào của intake trả lời trong 1 phút. Chạy `docker compose ps` rồi xem log của tiến trình đó."
+  - name: "ServiceDown: worker fails its scrapes"
+    interval: 30s
+    input_series:
+      - {series: 'up{job="api", instance="api-1"}', values: '1x40'}
+      - {series: 'up{job="intake", instance="intake-1"}', values: '1x40'}
+      - {series: 'up{job="worker", instance="worker-1"}', values: '0x40'}
+      - {series: 'up{job="sender", instance="sender-1"}', values: '1x40'}
+      - {series: 'up{job="assistant", instance="assistant-1"}', values: '1x40'}
+      - {series: 'up{job="rabbitmq", instance="rabbitmq-1"}', values: '1x40'}
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: {"job":"worker"}
+            exp_annotations:
+              summary: "worker không trả lời"
+              description: "Không còn bản nào của worker trả lời trong 1 phút. Chạy `docker compose ps` rồi xem log của tiến trình đó."
+  - name: "ServiceDown: worker is gone from DNS"
+    interval: 30s
+    input_series:
+      - {series: 'up{job="api", instance="api-1"}', values: '1x40'}
+      - {series: 'up{job="intake", instance="intake-1"}', values: '1x40'}
+      - {series: 'up{job="sender", instance="sender-1"}', values: '1x40'}
+      - {series: 'up{job="assistant", instance="assistant-1"}', values: '1x40'}
+      - {series: 'up{job="rabbitmq", instance="rabbitmq-1"}', values: '1x40'}
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: {"job":"worker"}
+            exp_annotations:
+              summary: "worker không trả lời"
+              description: "Không còn bản nào của worker trả lời trong 1 phút. Chạy `docker compose ps` rồi xem log của tiến trình đó."
+  - name: "ServiceDown: sender fails its scrapes"
+    interval: 30s
+    input_series:
+      - {series: 'up{job="api", instance="api-1"}', values: '1x40'}
+      - {series: 'up{job="intake", instance="intake-1"}', values: '1x40'}
+      - {series: 'up{job="worker", instance="worker-1"}', values: '1x40'}
+      - {series: 'up{job="sender", instance="sender-1"}', values: '0x40'}
+      - {series: 'up{job="assistant", instance="assistant-1"}', values: '1x40'}
+      - {series: 'up{job="rabbitmq", instance="rabbitmq-1"}', values: '1x40'}
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: {"job":"sender"}
+            exp_annotations:
+              summary: "sender không trả lời"
+              description: "Không còn bản nào của sender trả lời trong 1 phút. Chạy `docker compose ps` rồi xem log của tiến trình đó."
+  - name: "ServiceDown: sender is gone from DNS"
+    interval: 30s
+    input_series:
+      - {series: 'up{job="api", instance="api-1"}', values: '1x40'}
+      - {series: 'up{job="intake", instance="intake-1"}', values: '1x40'}
+      - {series: 'up{job="worker", instance="worker-1"}', values: '1x40'}
+      - {series: 'up{job="assistant", instance="assistant-1"}', values: '1x40'}
+      - {series: 'up{job="rabbitmq", instance="rabbitmq-1"}', values: '1x40'}
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: {"job":"sender"}
+            exp_annotations:
+              summary: "sender không trả lời"
+              description: "Không còn bản nào của sender trả lời trong 1 phút. Chạy `docker compose ps` rồi xem log của tiến trình đó."
+  - name: "ServiceDown: assistant fails its scrapes"
+    interval: 30s
+    input_series:
+      - {series: 'up{job="api", instance="api-1"}', values: '1x40'}
+      - {series: 'up{job="intake", instance="intake-1"}', values: '1x40'}
+      - {series: 'up{job="worker", instance="worker-1"}', values: '1x40'}
+      - {series: 'up{job="sender", instance="sender-1"}', values: '1x40'}
+      - {series: 'up{job="assistant", instance="assistant-1"}', values: '0x40'}
+      - {series: 'up{job="rabbitmq", instance="rabbitmq-1"}', values: '1x40'}
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: {"job":"assistant"}
+            exp_annotations:
+              summary: "assistant không trả lời"
+              description: "Không còn bản nào của assistant trả lời trong 1 phút. Chạy `docker compose ps` rồi xem log của tiến trình đó."
+  - name: "ServiceDown: assistant is gone from DNS"
+    interval: 30s
+    input_series:
+      - {series: 'up{job="api", instance="api-1"}', values: '1x40'}
+      - {series: 'up{job="intake", instance="intake-1"}', values: '1x40'}
+      - {series: 'up{job="worker", instance="worker-1"}', values: '1x40'}
+      - {series: 'up{job="sender", instance="sender-1"}', values: '1x40'}
+      - {series: 'up{job="rabbitmq", instance="rabbitmq-1"}', values: '1x40'}
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: {"job":"assistant"}
+            exp_annotations:
+              summary: "assistant không trả lời"
+              description: "Không còn bản nào của assistant trả lời trong 1 phút. Chạy `docker compose ps` rồi xem log của tiến trình đó."
+  - name: "ServiceDown: rabbitmq fails its scrapes"
+    interval: 30s
+    input_series:
+      - {series: 'up{job="api", instance="api-1"}', values: '1x40'}
+      - {series: 'up{job="intake", instance="intake-1"}', values: '1x40'}
+      - {series: 'up{job="worker", instance="worker-1"}', values: '1x40'}
+      - {series: 'up{job="sender", instance="sender-1"}', values: '1x40'}
+      - {series: 'up{job="assistant", instance="assistant-1"}', values: '1x40'}
+      - {series: 'up{job="rabbitmq", instance="rabbitmq-1"}', values: '0x40'}
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: {"job":"rabbitmq"}
+            exp_annotations:
+              summary: "rabbitmq không trả lời"
+              description: "Không còn bản nào của rabbitmq trả lời trong 1 phút. Chạy `docker compose ps` rồi xem log của tiến trình đó."
+  - name: "ServiceDown: rabbitmq is gone from DNS"
+    interval: 30s
+    input_series:
+      - {series: 'up{job="api", instance="api-1"}', values: '1x40'}
+      - {series: 'up{job="intake", instance="intake-1"}', values: '1x40'}
+      - {series: 'up{job="worker", instance="worker-1"}', values: '1x40'}
+      - {series: 'up{job="sender", instance="sender-1"}', values: '1x40'}
+      - {series: 'up{job="assistant", instance="assistant-1"}', values: '1x40'}
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: {"job":"rabbitmq"}
+            exp_annotations:
+              summary: "rabbitmq không trả lời"
+              description: "Không còn bản nào của rabbitmq trả lời trong 1 phút. Chạy `docker compose ps` rồi xem log của tiến trình đó."
+  - name: "ServiceDown: not before one minute"
+    interval: 30s
+    input_series:
+      - {series: 'up{job="api", instance="api-1"}', values: '1x40'}
+      - {series: 'up{job="intake", instance="intake-1"}', values: '1x40'}
+      - {series: 'up{job="worker", instance="worker-1"}', values: '0x40'}
+      - {series: 'up{job="sender", instance="sender-1"}', values: '1x40'}
+      - {series: 'up{job="assistant", instance="assistant-1"}', values: '1x40'}
+      - {series: 'up{job="rabbitmq", instance="rabbitmq-1"}', values: '1x40'}
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: ServiceDown
+        exp_alerts: []
+  - name: "DeadMessages fires"
+    interval: 30s
+    input_series:
+      - {series: 'rabbitmq_detailed_queue_messages{queue="inbound.dead", vhost="/"}', values: '2x10'}
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: DeadMessages
+        exp_alerts:
+          - exp_labels: {"queue":"inbound.dead","vhost":"/"}
+            exp_annotations:
+              summary: "Có 2 tin trong inbound.dead"
+              description: "Xem `x-error` ở trang quản trị RabbitMQ, sửa nguyên nhân rồi chạy `worker replay-dead`."
+  - name: "DeadMessages quiet when empty"
+    interval: 30s
+    input_series:
+      - {series: 'rabbitmq_detailed_queue_messages{queue="inbound.dead", vhost="/"}', values: '0x10'}
+      - {series: 'rabbitmq_detailed_queue_messages{queue="inbound.messages", vhost="/"}', values: '5x10'}
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: DeadMessages
+        exp_alerts: []
+  - name: "InboundBacklog fires"
+    interval: 30s
+    input_series:
+      - {series: 'rabbitmq_detailed_queue_messages{queue="inbound.messages", vhost="/"}', values: '900x10'}
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: InboundBacklog
+        exp_alerts:
+          - exp_labels: {"queue":"inbound.messages","vhost":"/"}
+            exp_annotations:
+              summary: "900 tin đang chờ xử lý"
+              description: "inbound.messages trên 500 tin trong 2 phút. Xem database có chậm không; tăng `--scale worker`."
+  - name: "InboundBacklog quiet for a short spike"
+    interval: 30s
+    input_series:
+      - {series: 'rabbitmq_detailed_queue_messages{queue="inbound.messages", vhost="/"}', values: '900 900 0x10'}
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: InboundBacklog
+        exp_alerts: []
+  - name: "InboundSlow fires"
+    interval: 30s
+    input_series:
+      - {series: 'inbound_latency_seconds_bucket{le="1"}', values: '0x40'}
+      - {series: 'inbound_latency_seconds_bucket{le="5"}', values: '0x40'}
+      - {series: 'inbound_latency_seconds_bucket{le="10"}', values: '0+10x40'}
+      - {series: 'inbound_latency_seconds_bucket{le="+Inf"}', values: '0+10x40'}
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: InboundSlow
+        exp_alerts:
+          - exp_labels: {}
+            exp_annotations:
+              summary: "Tin nhận vào đang được lưu chậm"
+              description: "p95 từ lúc nhận tới lúc lưu là 9.75s (ngưỡng 5 giây). Xem database có chậm không; tăng `--scale worker`."
+  - name: "InboundSlow quiet when fast"
+    interval: 30s
+    input_series:
+      - {series: 'inbound_latency_seconds_bucket{le="1"}', values: '0+10x40'}
+      - {series: 'inbound_latency_seconds_bucket{le="5"}', values: '0+10x40'}
+      - {series: 'inbound_latency_seconds_bucket{le="10"}', values: '0+10x40'}
+      - {series: 'inbound_latency_seconds_bucket{le="+Inf"}', values: '0+10x40'}
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: InboundSlow
+        exp_alerts: []
+  - name: "DeliveryStuck fires"
+    interval: 30s
+    input_series:
+      - {series: 'deliveries_oldest_pending_seconds{job="sender"}', values: '400x10'}
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: DeliveryStuck
+        exp_alerts:
+          - exp_labels: {}
+            exp_annotations:
+              summary: "Có câu trả lời chưa gửi được"
+              description: "Câu chờ lâu nhất đã 6m 40s. Xem máy chủ thư và log của `sender`."
+  - name: "DeliveryStuck quiet under five minutes"
+    interval: 30s
+    input_series:
+      - {series: 'deliveries_oldest_pending_seconds{job="sender"}', values: '200x10'}
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: DeliveryStuck
+        exp_alerts: []
+  - name: "ApiErrors fires"
+    interval: 30s
+    input_series:
+      - {series: 'http_request_duration_seconds_count{job="api", status="200"}', values: '0+27x20'}
+      - {series: 'http_request_duration_seconds_count{job="api", status="500"}', values: '0+3x20'}
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: ApiErrors
+        exp_alerts:
+          - exp_labels: {job: api}
+            exp_annotations:
+              summary: "Nhiều request tới api đang lỗi"
+              description: "10% request trả 5xx trong 5 phút qua. Tìm trong log theo `request_id`."
+  - name: "ApiErrors fires for the api although a busy intake is fine"
+    interval: 30s
+    input_series:
+      - {series: 'http_request_duration_seconds_count{job="intake", status="202"}', values: '0+3000x20'}
+      - {series: 'http_request_duration_seconds_count{job="api", status="200"}', values: '0+10x20'}
+      - {series: 'http_request_duration_seconds_count{job="api", status="500"}', values: '0+10x20'}
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: ApiErrors
+        exp_alerts:
+          - exp_labels: {job: api}
+            exp_annotations:
+              summary: "Nhiều request tới api đang lỗi"
+              description: "50% request trả 5xx trong 5 phút qua. Tìm trong log theo `request_id`."
+  - name: "ApiErrors quiet under 5%"
+    interval: 30s
+    input_series:
+      - {series: 'http_request_duration_seconds_count{job="api", status="200"}', values: '0+99x20'}
+      - {series: 'http_request_duration_seconds_count{job="api", status="500"}', values: '0+1x20'}
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: ApiErrors
+        exp_alerts: []
+  - name: "ApiErrors quiet with hardly any traffic"
+    interval: 30s
+    input_series:
+      - {series: 'http_request_duration_seconds_count{job="api", status="200"}', values: '0+1x20'}
+      - {series: 'http_request_duration_seconds_count{job="api", status="500"}', values: '0+1x20'}
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: ApiErrors
+        exp_alerts: []
+  - name: "DraftsFailing fires"
+    interval: 30s
+    input_series:
+      - {series: 'drafts_total{job="assistant", status="ready"}', values: '0x30 2x30'}
+      - {series: 'drafts_total{job="assistant", status="failed"}', values: '0x30 8x30'}
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: DraftsFailing
+        exp_alerts:
+          - exp_labels: {}
+            exp_annotations:
+              summary: "AI soạn nháp thất bại liên tục"
+              description: "80% số nháp bị lỗi trong 15 phút qua. Kiểm tra key và hạn mức Gemini."
+  - name: "DraftsFailing quiet when most succeed"
+    interval: 30s
+    input_series:
+      - {series: 'drafts_total{job="assistant", status="ready"}', values: '0x30 8x30'}
+      - {series: 'drafts_total{job="assistant", status="failed"}', values: '0x30 2x30'}
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: DraftsFailing
+        exp_alerts: []
+  - name: "DraftsFailing quiet under five drafts"
+    interval: 30s
+    input_series:
+      - {series: 'drafts_total{job="assistant", status="ready"}', values: '0x60'}
+      - {series: 'drafts_total{job="assistant", status="failed"}', values: '0x30 4x30'}
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: DraftsFailing
+        exp_alerts: []

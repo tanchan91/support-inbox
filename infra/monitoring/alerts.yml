@@ -1,0 +1,64 @@
+# Conditions and advice come from docs/monitoring.md; alerts_test.yml tests them.
+groups:
+  - name: support-inbox
+    rules:
+      # absent also fires when the container is gone and DNS returns no target at all,
+      # where up == 0 would have no series to match.
+      - alert: ServiceDown
+        expr: |
+          label_replace(absent(up{job="api"} == 1), "job", "api", "", "")
+          or label_replace(absent(up{job="intake"} == 1), "job", "intake", "", "")
+          or label_replace(absent(up{job="worker"} == 1), "job", "worker", "", "")
+          or label_replace(absent(up{job="sender"} == 1), "job", "sender", "", "")
+          or label_replace(absent(up{job="assistant"} == 1), "job", "assistant", "", "")
+          or label_replace(absent(up{job="rabbitmq"} == 1), "job", "rabbitmq", "", "")
+        for: 1m
+        annotations:
+          summary: "{{ $labels.job }} không trả lời"
+          description: "Không còn bản nào của {{ $labels.job }} trả lời trong 1 phút. Chạy `docker compose ps` rồi xem log của tiến trình đó."
+
+      - alert: DeadMessages
+        expr: rabbitmq_detailed_queue_messages{queue="inbound.dead"} > 0
+        annotations:
+          summary: "Có {{ $value }} tin trong inbound.dead"
+          description: "Xem `x-error` ở trang quản trị RabbitMQ, sửa nguyên nhân rồi chạy `worker replay-dead`."
+
+      - alert: InboundBacklog
+        expr: rabbitmq_detailed_queue_messages{queue="inbound.messages"} > 500
+        for: 2m
+        annotations:
+          summary: "{{ $value }} tin đang chờ xử lý"
+          description: "inbound.messages trên 500 tin trong 2 phút. Xem database có chậm không; tăng `--scale worker`."
+
+      - alert: InboundSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(inbound_latency_seconds_bucket[5m]))) > 5
+        for: 5m
+        annotations:
+          summary: "Tin nhận vào đang được lưu chậm"
+          description: "p95 từ lúc nhận tới lúc lưu là {{ $value | humanizeDuration }} (ngưỡng 5 giây). Xem database có chậm không; tăng `--scale worker`."
+
+      - alert: DeliveryStuck
+        expr: max(deliveries_oldest_pending_seconds) > 300
+        annotations:
+          summary: "Có câu trả lời chưa gửi được"
+          description: "Câu chờ lâu nhất đã {{ $value | humanizeDuration }}. Xem máy chủ thư và log của `sender`."
+
+      - alert: ApiErrors
+        # Per process: a busy intake would otherwise hide an api that fails every request.
+        expr: |
+          sum by (job) (rate(http_request_duration_seconds_count{job=~"api|intake", status=~"5.."}[5m]))
+            / sum by (job) (rate(http_request_duration_seconds_count{job=~"api|intake"}[5m])) > 0.05
+          and sum by (job) (rate(http_request_duration_seconds_count{job=~"api|intake"}[5m])) >= 0.1
+        annotations:
+          summary: "Nhiều request tới {{ $labels.job }} đang lỗi"
+          description: "{{ $value | humanizePercentage }} request trả 5xx trong 5 phút qua. Tìm trong log theo `request_id`."
+
+      - alert: DraftsFailing
+        # increase() extrapolates and can give 4.99 for five drafts, hence round().
+        expr: |
+          sum(increase(drafts_total{status="failed"}[15m]))
+            / sum(increase(drafts_total{status=~"ready|handoff|failed"}[15m])) > 0.5
+          and round(sum(increase(drafts_total{status=~"ready|handoff|failed"}[15m]))) >= 5
+        annotations:
+          summary: "AI soạn nháp thất bại liên tục"
+          description: "{{ $value | humanizePercentage }} số nháp bị lỗi trong 15 phút qua. Kiểm tra key và hạn mức Gemini."

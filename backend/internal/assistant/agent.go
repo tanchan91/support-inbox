@@ -9,6 +9,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
+
 	"support-inbox/backend/internal/draft"
 	"support-inbox/backend/internal/knowledge"
 )
@@ -19,6 +22,30 @@ const (
 	searchLimit  = 5
 	maxBodyRunes = 10000 // the limit of a reply, see docs/api.md
 )
+
+var (
+	modelCalls = promauto.NewCounter(prometheus.CounterOpts{
+		Name: "model_calls_total",
+		Help: "Calls made to the language model, failed ones included.",
+	})
+	modelTokens = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "model_tokens_total",
+		Help: "Tokens the language model reported.",
+	}, []string{"direction"})
+	draftDuration = promauto.NewHistogram(prometheus.HistogramOpts{
+		Name:    "draft_duration_seconds",
+		Help:    "Time one drafting run took, without waiting for the rate limit.",
+		Buckets: []float64{.25, .5, 1, 2, 3, 5, 8, 13, 20, 30, 60, 120},
+	})
+)
+
+func init() {
+	modelTokens.WithLabelValues("input")
+	modelTokens.WithLabelValues("output")
+	for _, s := range []draft.Status{draft.StatusReady, draft.StatusHandoff, draft.StatusFailed, draft.StatusOff, draft.StatusCanceled} {
+		draft.Finished.WithLabelValues(string(s))
+	}
+}
 
 // Searcher is the part of knowledge.Store that the agent uses.
 type Searcher interface {
@@ -49,6 +76,7 @@ func (a *Agent) Run(ctx context.Context, c Conversation) (res draft.Result, usag
 	defer func() {
 		res.Model = a.model.Name()
 		usage.Duration = time.Since(started) - waited
+		draftDuration.Observe(usage.Duration.Seconds())
 	}()
 
 	r := &run{search: a.search, found: map[string]knowledge.Chunk{}}
@@ -78,6 +106,9 @@ func (a *Agent) Run(ctx context.Context, c Conversation) (res draft.Result, usag
 		reply, err := a.model.Generate(ctx, Request{System: system, History: history, Tools: tools, Allowed: allowed})
 		usage.InputTokens += reply.InputTokens
 		usage.OutputTokens += reply.OutputTokens
+		modelCalls.Inc()
+		modelTokens.WithLabelValues("input").Add(float64(reply.InputTokens))
+		modelTokens.WithLabelValues("output").Add(float64(reply.OutputTokens))
 		if errors.Is(err, ErrBlocked) {
 			return handOff(draft.ReasonOther, "AI từ chối soạn câu trả lời cho hội thoại này."), usage, nil
 		}

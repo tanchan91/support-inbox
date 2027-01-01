@@ -8,6 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 
 	"support-inbox/backend/internal/ticket"
 )
@@ -16,6 +18,13 @@ import (
 const Debounce = 3 * time.Second
 
 const columns = `id, status, body, reason, note, error, sources, created_at, outcome IS NOT NULL`
+
+// Finished counts the requests this process brought to an end. It is counted here because
+// only the repository knows the status that was really stored.
+var Finished = promauto.NewCounterVec(prometheus.CounterOpts{
+	Name: "drafts_total",
+	Help: "Draft requests finished.",
+}, []string{"status"})
 
 // Repo takes locks in one order everywhere, the ticket row before draft rows, so that
 // the operations cannot deadlock each other.
@@ -126,6 +135,23 @@ func (r *Repo) RecordReply(ctx context.Context, ticketID, draftID int64, body st
 	return err
 }
 
+// OutcomeCounts says how many drafts ended up with each outcome.
+func (r *Repo) OutcomeCounts(ctx context.Context) (map[string]int64, error) {
+	rows, err := r.pool.Query(ctx, `SELECT outcome, count(*) FROM ai_drafts WHERE outcome IS NOT NULL GROUP BY outcome`)
+	if err != nil {
+		return nil, err
+	}
+	// Outcomes nobody has reached yet are real zeros.
+	counts := map[string]int64{"sent": 0, "edited": 0, "dismissed": 0, "ignored": 0, "superseded": 0}
+	var outcome string
+	var n int64
+	_, err = pgx.ForEachRow(rows, []any{&outcome, &n}, func() error {
+		counts[outcome] = n
+		return nil
+	})
+	return counts, err
+}
+
 // Claim takes the request that has been due the longest and hides it from other workers
 // for lease. If the worker dies, it becomes due again by itself. It returns ErrNoJob
 // when nothing is due.
@@ -148,6 +174,9 @@ func (r *Repo) Claim(ctx context.Context, lease time.Duration) (Job, error) {
 		Scan(&j.ID, &j.TicketID, &j.Revision, &j.Attempts, &j.Canceled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Job{}, ErrNoJob
+	}
+	if err == nil && j.Canceled {
+		Finished.WithLabelValues(string(StatusCanceled)).Inc()
 	}
 	return j, err
 }
@@ -176,6 +205,9 @@ func (r *Repo) Finish(ctx context.Context, job Job, res Result, usage Usage) (st
 		stored = tag.RowsAffected() > 0
 		return addUsage(ctx, tx, job.ID, usage)
 	})
+	if err == nil && stored {
+		Finished.WithLabelValues(string(res.Status)).Inc()
+	}
 	return stored, err
 }
 

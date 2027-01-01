@@ -18,6 +18,7 @@ import (
 	"support-inbox/backend/internal/draft"
 	"support-inbox/backend/internal/httpx"
 	"support-inbox/backend/internal/inbox"
+	"support-inbox/backend/internal/metrics"
 	"support-inbox/backend/internal/realtime"
 	"support-inbox/backend/internal/ticket"
 	"support-inbox/backend/internal/worker"
@@ -50,6 +51,8 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	}
 	defer client.Close()
 
+	metrics.Pool(pool)
+
 	notifier := realtime.NewPublisher(rdb, realtime.Channel, logger)
 	service := inbox.NewService(ticket.NewRepo(pool), conversation.NewRepo(mongoDB), draft.NewRepo(pool), notifier, time.Now)
 	handler := worker.New(service, client, topology, logger)
@@ -72,7 +75,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		<-consumed
 	}()
 
-	return app.Serve(ctx, cfg.HTTPAddr, httpx.Wrap(mux, logger), logger)
+	return app.Serve(ctx, cfg.HTTPAddr, httpx.Wrap(httpx.Measure(mux), logger), logger)
 }
 
 func replayDead(ctx context.Context, logger *slog.Logger) error {

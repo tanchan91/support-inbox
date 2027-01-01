@@ -9,6 +9,9 @@ import (
 	"runtime/debug"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
+
 	"support-inbox/backend/internal/conversation"
 	"support-inbox/backend/internal/mailer"
 	"support-inbox/backend/internal/ticket"
@@ -16,6 +19,32 @@ import (
 
 // databaseTimeout bounds the database work around one message.
 const databaseTimeout = 10 * time.Second
+
+// Values of the result label.
+const (
+	resultSent   = "sent"
+	resultRetry  = "retry"
+	resultFailed = "failed"
+)
+
+var (
+	deliveriesTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "deliveries_total",
+		Help: "Attempts to send a reply by email.",
+	}, []string{"result"})
+	deliveryLatency = promauto.NewHistogram(prometheus.HistogramOpts{
+		Name: "delivery_latency_seconds",
+		Help: "Time from the agent sending a reply until the mail server accepted it.",
+		// The sender polls every second and the retry delays add up to about 13 minutes.
+		Buckets: []float64{.1, .25, .5, 1, 2.5, 5, 10, 30, 60, 150, 300, 900, 1800},
+	})
+)
+
+func init() {
+	for _, result := range []string{resultSent, resultRetry, resultFailed} {
+		deliveriesTotal.WithLabelValues(result)
+	}
+}
 
 type Messages interface {
 	ClaimPending(ctx context.Context, now time.Time, lease time.Duration) (conversation.Message, error)
@@ -153,6 +182,9 @@ func (s *Sender) record(ctx context.Context, m conversation.Message, sendErr err
 	logger := s.logger.With("message_id", m.ID, "ticket_id", m.TicketID, "attempt", attempts)
 
 	if sendErr == nil {
+		// Counted before storing the result: the email is gone either way.
+		deliveriesTotal.WithLabelValues(resultSent).Inc()
+		deliveryLatency.Observe(time.Since(m.CreatedAt).Seconds())
 		if err := s.messages.MarkSent(ctx, m.ID, attempts); err != nil {
 			return err
 		}
@@ -164,6 +196,7 @@ func (s *Sender) record(ctx context.Context, m conversation.Message, sendErr err
 	permanent := mailer.IsPermanent(sendErr)
 	if !permanent && attempts <= len(s.timing.RetryDelays) {
 		logger.Warn("send failed, will retry", "error", sendErr)
+		deliveriesTotal.WithLabelValues(resultRetry).Inc()
 		return s.messages.ScheduleRetry(ctx, m.ID, attempts, time.Now().Add(s.timing.RetryDelays[attempts-1]))
 	}
 
@@ -172,6 +205,7 @@ func (s *Sender) record(ctx context.Context, m conversation.Message, sendErr err
 		reason = conversation.ErrorRejected
 	}
 	logger.Warn("send failed for good", "error", sendErr, "reason", reason)
+	deliveriesTotal.WithLabelValues(resultFailed).Inc()
 	// Reopen first: if we die in between, the message is still pending and is handled
 	// again. The other order could leave a "replied" ticket whose reply never arrived.
 	if err := s.tickets.Reopen(ctx, m.TicketID); err != nil {

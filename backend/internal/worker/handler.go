@@ -9,6 +9,8 @@ import (
 	"runtime/debug"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
 	amqp "github.com/rabbitmq/amqp091-go"
 
 	"support-inbox/backend/internal/broker"
@@ -26,6 +28,33 @@ const (
 )
 
 var errPanic = errors.New("panic while processing message")
+
+// Values of the result label.
+const (
+	resultProcessed = "processed"
+	resultDuplicate = "duplicate"
+	resultRetry     = "retry"
+	resultDead      = "dead"
+)
+
+var (
+	messagesTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "inbound_messages_total",
+		Help: "Attempts to process an inbound message.",
+	}, []string{"result"})
+	latency = promauto.NewHistogram(prometheus.HistogramOpts{
+		Name: "inbound_latency_seconds",
+		Help: "Time from intake receiving a new message until it is stored.",
+		// Reaches past the retry delays.
+		Buckets: []float64{.005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10, 30, 60, 150, 300, 900},
+	})
+)
+
+func init() {
+	for _, result := range []string{resultProcessed, resultDuplicate, resultRetry, resultDead} {
+		messagesTotal.WithLabelValues(result)
+	}
+}
 
 type Receiver interface {
 	ReceiveInbound(ctx context.Context, in inbound.Message, receivedAt time.Time) (inbox.Received, error)
@@ -53,8 +82,14 @@ func New(receiver Receiver, publisher Publisher, topology broker.Topology, logge
 func (h *Handler) Handle(d amqp.Delivery) {
 	logger := h.logger.With("message_id", d.MessageId, "correlation_id", d.CorrelationId)
 
-	result, err := h.process(d.Body)
+	result, receivedAt, err := h.process(d.Body)
 	if err == nil {
+		if result.Duplicate {
+			messagesTotal.WithLabelValues(resultDuplicate).Inc()
+		} else {
+			messagesTotal.WithLabelValues(resultProcessed).Inc()
+			latency.Observe(time.Since(receivedAt).Seconds())
+		}
 		logger.Info("message processed", "ticket_id", result.TicketID, "duplicate", result.Duplicate)
 		h.ack(d, logger)
 		return
@@ -77,16 +112,23 @@ func (h *Handler) Handle(d amqp.Delivery) {
 	})
 	if err != nil {
 		logger.Error("move message", "next_queue", queue, "error", err)
+		// It goes back to the main queue, so it will be tried again.
+		messagesTotal.WithLabelValues(resultRetry).Inc()
 		time.Sleep(h.nackPause)
 		if err := d.Nack(false, true); err != nil {
 			logger.Warn("nack", "error", err)
 		}
 		return
 	}
+	if queue == h.topology.Dead() {
+		messagesTotal.WithLabelValues(resultDead).Inc()
+	} else {
+		messagesTotal.WithLabelValues(resultRetry).Inc()
+	}
 	h.ack(d, logger)
 }
 
-func (h *Handler) process(body []byte) (result inbox.Received, err error) {
+func (h *Handler) process(body []byte) (result inbox.Received, receivedAt time.Time, err error) {
 	// A message that causes a panic must not kill the process and the other messages
 	// being processed.
 	defer func() {
@@ -97,11 +139,12 @@ func (h *Handler) process(body []byte) (result inbox.Received, err error) {
 	}()
 	envelope, err := inbound.DecodeEnvelope(body)
 	if err != nil {
-		return result, err
+		return result, receivedAt, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), processTimeout)
 	defer cancel()
-	return h.receiver.ReceiveInbound(ctx, envelope.Message, envelope.ReceivedAt)
+	result, err = h.receiver.ReceiveInbound(ctx, envelope.Message, envelope.ReceivedAt)
+	return result, envelope.ReceivedAt, err
 }
 
 // classify returns a short error name (with no message content) and says whether
