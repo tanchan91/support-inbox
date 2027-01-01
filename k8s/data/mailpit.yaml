@@ -1,4 +1,4 @@
-# Fake mail server: it accepts every message and delivers none. Web UI: http://localhost:8425.
+# Fake mail server: it accepts every message and delivers none. Web UI: http://localhost:8525.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

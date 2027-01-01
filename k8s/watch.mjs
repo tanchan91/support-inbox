@@ -3,7 +3,7 @@
 //
 //   node k8s/watch.mjs        one minute
 //   node k8s/watch.mjs 120    two minutes
-const BASE = process.env.API_URL ?? 'http://localhost:3400';
+const BASE = process.env.API_URL ?? 'http://localhost:3500';
 // Each goes through nginx to a different process. Without a login or a body the right answer is a
 // 4xx, which still proves that the process answered. Only 5xx and broken connections count.
 const TARGETS = [

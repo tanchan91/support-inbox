@@ -325,7 +325,7 @@ Trên 50.000 ticket và 500.000 tin nhắn. Mỗi bộ số chạy cùng kịch 
 
 ## Kubernetes
 
-Ngoài Docker Compose, hệ thống có manifest để chạy trên một cluster cục bộ (kind), với dữ liệu riêng ở <http://localhost:3400>:
+Ngoài Docker Compose, hệ thống có manifest để chạy trên một cluster cục bộ (kind), với dữ liệu riêng ở <http://localhost:3500>:
 
 ```powershell
 node k8s/up.mjs

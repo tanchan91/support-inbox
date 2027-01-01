@@ -14,20 +14,22 @@ node k8s/up.mjs
 
 Lệnh này build ba image, tạo cluster, nạp image vào cluster rồi triển khai theo thứ tự: database, migration, ứng dụng. Nó in ra từng lệnh đã chạy. Chạy lại là triển khai bản mới.
 
-- Hộp thư: <http://localhost:3400>, tài khoản `agent@example.com` / `local-agent-password`
-- Mailpit: <http://localhost:8425>
+- Hộp thư: <http://localhost:3500>, tài khoản `agent@example.com` / `local-agent-password`
+- Mailpit: <http://localhost:8525>
 
 Nạp dữ liệu mẫu:
 
 ```powershell
-$env:API_URL='http://localhost:3400'; node examples/seed-demo.mjs; Remove-Item Env:API_URL
+$env:API_URL='http://localhost:3500'; node examples/seed-demo.mjs; Remove-Item Env:API_URL
 ```
 
 Xoá sạch, kể cả dữ liệu:
 
 ```powershell
-kind delete cluster --name support-inbox
+& "$HOME\bin\kind.exe" delete cluster --name support-inbox
 ```
+
+Khởi động lại máy hay Docker Desktop thì cluster và dữ liệu vẫn còn. Cluster chiếm khoảng 1,8 GB RAM khi rảnh.
 
 **Nháp AI** mặc định tắt. Muốn bật thì tự tạo Secret rồi khởi động lại `assistant`. Key không bao giờ nằm trong repo, và chỉ gửi dữ liệu giả:
 
@@ -69,11 +71,11 @@ Những thứ của Compose tương ứng với gì:
 
 **Hai câu hỏi khác nhau cần hai probe khác nhau.** *Readiness* hỏi "gửi request cho pod này được chưa?" nên gọi `/readyz`, có kiểm tra database. *Liveness* hỏi "có phải khởi động lại không?" nên gọi `/healthz`, không kiểm tra gì bên ngoài. Nếu liveness cũng hỏi database thì database chết sẽ kéo theo mọi pod khởi động lại liên tục, và khởi động lại không sửa được database. *Startup* cho tiến trình tối đa 60 giây để khởi động trước khi hai probe kia bắt đầu, vì nó chờ database tới 30 giây.
 
-**Cái giá của readiness hỏi database.** PostgreSQL chết thì mọi bản `api` cùng rời Service, nên khách nhận `502` của nginx thay vì lỗi JSON của `api`. Chấp nhận vì không có database thì `api` cũng không làm được gì, và rollout cần biết bản mới có nối được database không.
+**Cái giá của readiness hỏi database.** PostgreSQL chết thì mọi bản `api` cùng rời Service, nên kết nối mới nhận `502` của nginx thay vì lỗi JSON của `api`. Kết nối mà nginx đang giữ sẵn (`keepalive`) vẫn tới pod cũ: rời Service chỉ chặn kết nối *mới*. Chấp nhận vì không có database thì `api` cũng không làm được gì, và rollout cần biết bản mới có nối được database không.
 
 **`maxUnavailable: 0`, `maxSurge: 1`.** Khi triển khai, pod mới phải sẵn sàng rồi pod cũ mới dừng. Bản hỏng thì không bao giờ sẵn sàng, nên bản cũ cứ thế phục vụ tiếp.
 
-**`preStop: sleep 5`.** Khi dừng pod, Kubernetes gửi SIGTERM và gỡ pod khỏi Service *cùng lúc*, không chờ nhau. Trong khoảnh khắc đó request vẫn tới. Ngủ 5 giây trước khi tắt để request mới thôi đến, rồi tiến trình Go làm nốt request đang dở. `worker`, `sender` và `assistant` không cần vì không ai gọi chúng.
+**`preStop: sleep 5`.** Khi dừng pod, Kubernetes gửi SIGTERM và gỡ pod khỏi Service *cùng lúc*, không chờ nhau. Trong khoảnh khắc đó request vẫn tới. Ngủ 5 giây trước khi tắt để request mới thôi đến, rồi tiến trình Go làm nốt request đang dở. Đo một lần với 20 client gọi liên tục trong lúc thay pod `api`: có `preStop` thì 24.182 request không lỗi cái nào, bỏ đi thì 21 trong 23.647 request lỗi. `worker`, `sender` và `assistant` không cần vì không ai gọi chúng.
 
 **Migration là Job, không phải init container.** `api` có hai bản; init container sẽ chạy migration hai lần cùng lúc. Job chạy một lần, hỏng thì `up.mjs` dừng trước khi đụng tới bản đang chạy. Hệ quả: trong lúc rollout, bản cũ chạy với schema mới, nên migration phải tương thích ngược (thêm cột trước, xoá cột ở lần sau).
 
@@ -109,7 +111,7 @@ kubectl get pods
 kubectl delete pod -l app=api --wait=false
 ```
 
-Cả hai pod `api` bị xoá và Deployment tạo ngay hai pod mới.
+Cả hai pod `api` bị xoá, và hai pod mới chạy sau khoảng 3 giây. `watch.mjs` không thấy lỗi nào, vì pod cũ còn phục vụ thêm 5 giây nhờ `preStop`. Máy chết đột ngột thì không êm như vậy.
 
 *Nên trả lời được: ai tạo lại pod?* Deployment quản lý một ReplicaSet, và ReplicaSet liên tục so số pod đang có với số pod mong muốn.
 
@@ -123,13 +125,13 @@ kubectl scale statefulset/postgres --replicas=0
 kubectl get pods
 ```
 
-Sau khoảng 10 giây, `api` và `worker` là `0/1` nhưng cột `RESTARTS` không tăng. `intake` vẫn `1/1`: gửi tin vào vẫn được nhận.
+Sau khoảng 20 giây, mọi tiến trình cần PostgreSQL là `0/1` nhưng cột `RESTARTS` không tăng. `intake` vẫn `1/1`: gửi tin vào vẫn được nhận.
 
 ```powershell
-curl.exe -i -X POST http://localhost:3400/api/inbound/messages -H "Content-Type: application/json" -H "X-Inbound-Token: local-inbound-token" --data-binary "@examples/inbound.json"
+curl.exe -i -X POST http://localhost:3500/api/inbound/messages -H "Content-Type: application/json" -H "X-Inbound-Token: local-inbound-token" --data-binary "@examples/inbound.json"
 ```
 
-Trả `202`, tin nằm trong queue. Bật lại database, pod tự sẵn sàng trở lại và tin hiện trong hộp thư:
+Trả `202`. Worker chưa ghi được nên tin nằm chờ trong một queue `inbound.retry.*`. Bật lại database, pod tự sẵn sàng trở lại sau vài giây, và tin hiện trong hộp thư khi hết giờ chờ thử lại:
 
 ```powershell
 kubectl scale statefulset/postgres --replicas=1
@@ -139,7 +141,7 @@ kubectl scale statefulset/postgres --replicas=1
 
 ### 3. Rollout và quay lại
 
-Tạo một image thứ hai rồi đổi `api` sang nó, trong lúc `watch.mjs` đang chạy:
+Tạo một image thứ hai (cùng mã nguồn, chỉ khác tên) rồi đổi `api` sang nó trong lúc `watch.mjs` đang chạy. Kết quả mong đợi là 0 lỗi:
 
 ```powershell
 node k8s/up.mjs image v2
@@ -169,6 +171,8 @@ kubectl rollout history deploy/api
 kubectl rollout undo deploy/api
 ```
 
+`kubectl` cảnh báo rằng `undo` không sửa manifest: cluster giờ khác với file trong git, và lần `apply` sau sẽ đưa nó về đúng file. Chạy thật thì nên quay lại bằng cách sửa git rồi triển khai lại.
+
 *Nên trả lời được: `undo` có quay lại schema cũ không?* Không. Vì vậy migration phải tương thích ngược.
 
 ### 4. Tăng số bản
@@ -184,6 +188,8 @@ kubectl exec rabbitmq-0 -- rabbitmqctl -q list_queues name messages consumers
 `inbound.messages` có 4 consumer, mỗi worker một. RabbitMQ chia tin cho chúng, không cần Service.
 
 *Nên trả lời được: khi nào tăng `worker`, khi nào tăng `api`?* Tin dồn trong queue thì tăng `worker`. API chậm vì hết CPU thì tăng `api`. Nếu PostgreSQL mới là chỗ nghẽn thì tăng cái nào cũng không giúp, thậm chí tốn thêm kết nối.
+
+Tập xong, `node k8s/up.mjs` đưa mọi thứ về đúng như trong manifest.
 
 ### Khi có gì đó không chạy
 
