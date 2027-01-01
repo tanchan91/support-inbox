@@ -3,12 +3,16 @@ package inbox
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"slices"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
 	"support-inbox/backend/internal/conversation"
+	"support-inbox/backend/internal/database"
+	"support-inbox/backend/internal/inbound"
+	"support-inbox/backend/internal/realtime"
 	"support-inbox/backend/internal/ticket"
 )
 
@@ -101,7 +105,12 @@ func (f *fakeMessages) ListByTicket(context.Context, int64, int) ([]conversation
 	return nil, nil
 }
 
+type fakeNotifier struct{ ids []int64 }
+
+func (f *fakeNotifier) TicketChanged(_ context.Context, id int64) { f.ids = append(f.ids, id) }
+
 type fixture struct {
+	notifier *fakeNotifier
 	tickets  *fakeTickets
 	messages *fakeMessages
 	clock    time.Time
@@ -112,9 +121,10 @@ func newFixture() *fixture {
 	f := &fixture{
 		tickets:  &fakeTickets{},
 		messages: &fakeMessages{},
+		notifier: &fakeNotifier{},
 		clock:    time.Date(2027, 1, 1, 9, 0, 0, 123456789, time.UTC),
 	}
-	f.service = NewService(f.tickets, f.messages, func() time.Time { return f.clock })
+	f.service = NewService(f.tickets, f.messages, f.notifier, func() time.Time { return f.clock })
 	return f
 }
 
@@ -122,7 +132,7 @@ func newFixture() *fixture {
 func (f *fixture) receive(t *testing.T, externalID string) Received {
 	t.Helper()
 	f.clock = f.clock.Add(time.Minute)
-	r, err := f.service.ReceiveInbound(context.Background(), inbound(externalID))
+	r, err := f.service.ReceiveInbound(context.Background(), message(externalID), f.clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,8 +149,8 @@ func (f *fixture) reply(t *testing.T, in ReplyInput) (conversation.Message, bool
 	return m, created
 }
 
-func inbound(externalID string) InboundMessage {
-	return InboundMessage{
+func message(externalID string) inbound.Message {
+	return inbound.Message{
 		ExternalID: externalID, Channel: "web", CustomerEmail: "a@example.com",
 		CustomerName: "A", Body: "xin chào " + externalID,
 	}
@@ -178,7 +188,7 @@ func TestReceiveDuplicateRace(t *testing.T) {
 func TestReceiveRetryAfterMessageFailure(t *testing.T) {
 	f := newFixture()
 	f.messages.failInsert = errors.New("mongo down")
-	if _, err := f.service.ReceiveInbound(context.Background(), inbound("m1")); err == nil {
+	if _, err := f.service.ReceiveInbound(context.Background(), message("m1"), f.clock); err == nil {
 		t.Fatal("want error")
 	}
 	r := f.receive(t, "m1")
@@ -268,58 +278,48 @@ func TestListMessagesNeverNil(t *testing.T) {
 	}
 }
 
-func TestInboundValidation(t *testing.T) {
-	tests := []struct {
-		field  string
-		mutate func(*InboundMessage)
-	}{
-		{"externalId", func(m *InboundMessage) { m.ExternalID = "" }},
-		{"externalId", func(m *InboundMessage) { m.ExternalID = strings.Repeat("a", 201) }},
-		{"channel", func(m *InboundMessage) { m.Channel = "Web Chat" }},
-		{"channel", func(m *InboundMessage) { m.Channel = strings.Repeat("a", 33) }},
-		{"customerEmail", func(m *InboundMessage) { m.CustomerEmail = "not-an-email" }},
-		{"customerEmail", func(m *InboundMessage) { m.CustomerEmail = "A <a@example.com>" }},
-		{"customerName", func(m *InboundMessage) { m.CustomerName = "  " }},
-		{"subject", func(m *InboundMessage) { m.Subject = strings.Repeat("ă", 201) }},
-		{"body", func(m *InboundMessage) { m.Body = " \n\t" }},
-		{"body", func(m *InboundMessage) { m.Body = strings.Repeat("ă", 10001) }},
-		{"body", func(m *InboundMessage) { m.Body = "a\x00b" }},
-	}
-	for _, tt := range tests {
-		in := inbound("m1")
-		tt.mutate(&in)
-		_, err := in.normalize()
-		var invalid ValidationError
-		if !errors.As(err, &invalid) || invalid[tt.field] == "" {
-			t.Errorf("%s: err=%v %v", tt.field, err, invalid)
-		}
-	}
-}
-
-func TestInboundNormalize(t *testing.T) {
-	in := inbound("m1")
-	in.CustomerEmail = "  A@Example.COM "
-	in.Body = strings.Repeat("ă", 10000) // giới hạn tính theo rune, không theo byte
-	got, err := in.normalize()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.CustomerEmail != "a@example.com" || got.Subject != defaultSubject {
-		t.Fatalf("got email=%q subject=%q", got.CustomerEmail, got.Subject)
-	}
-	if n := len([]rune(preview(got.Body))); n != previewRunes {
-		t.Fatalf("preview has %d runes", n)
-	}
-}
-
 func TestReplyValidation(t *testing.T) {
 	for _, in := range []ReplyInput{
 		{ClientMessageID: "abc", Body: "x"},
 		{ClientMessageID: replyInput.ClientMessageID, Body: "   "},
 	} {
-		var invalid ValidationError
+		var invalid inbound.ValidationError
 		if _, err := in.normalize(); !errors.As(err, &invalid) {
 			t.Errorf("%+v: err=%v", in, err)
 		}
+	}
+}
+
+func TestNotifications(t *testing.T) {
+	f := newFixture()
+	f.receive(t, "m1")
+	f.receive(t, "m1") // bản trùng vẫn phải báo lại
+	f.reply(t, replyInput)
+	if !slices.Equal(f.notifier.ids, []int64{1, 1, 1}) {
+		t.Fatalf("notified %v", f.notifier.ids)
+	}
+}
+
+// Redis chết không được làm hỏng hay làm chậm thao tác ghi, kể cả khi client đã
+// ngắt kết nối ngay sau khi dữ liệu được lưu.
+func TestNotifyFailureDoesNotFailWrite(t *testing.T) {
+	rdb, err := database.NewRedis("redis://127.0.0.1:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rdb.Close()
+	f := newFixture()
+	f.receive(t, "m1")
+	f.service = NewService(f.tickets, f.messages,
+		realtime.NewPublisher(rdb, "test", slog.New(slog.DiscardHandler)), time.Now)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	start := time.Now()
+	if _, created, err := f.service.Reply(ctx, 1, Author{ID: 9, Name: "Agent"}, replyInput); err != nil || !created {
+		t.Fatalf("created=%v err=%v", created, err)
+	}
+	if took := time.Since(start); took > 500*time.Millisecond {
+		t.Fatalf("reply took %v", took)
 	}
 }

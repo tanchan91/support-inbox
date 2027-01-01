@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { ProtectedRoute } from '@/features/auth/ProtectedRoute'
 import { InboxLayout } from '@/features/layout/InboxLayout'
+import { RealtimeProvider } from '@/features/realtime/RealtimeProvider'
 import { ConversationPage } from '@/features/tickets/ConversationPage'
 import { NoSelection } from '@/features/tickets/NoSelection'
 import { ThemeProvider } from '@/hooks/ThemeProvider'
@@ -12,7 +13,13 @@ export function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route element={<ProtectedRoute />}>
-          <Route element={<InboxLayout />}>
+          <Route
+            element={
+              <RealtimeProvider>
+                <InboxLayout />
+              </RealtimeProvider>
+            }
+          >
             <Route index element={<NoSelection />} />
             <Route path="tickets/:ticketId" element={<ConversationPage />} />
           </Route>

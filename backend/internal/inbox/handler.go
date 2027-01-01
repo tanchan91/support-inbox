@@ -1,14 +1,13 @@
 package inbox
 
 import (
-	"crypto/sha256"
-	"crypto/subtle"
 	"errors"
 	"net/http"
 
 	"support-inbox/backend/internal/auth"
 	"support-inbox/backend/internal/conversation"
 	"support-inbox/backend/internal/httpx"
+	"support-inbox/backend/internal/inbound"
 	"support-inbox/backend/internal/ticket"
 )
 
@@ -18,39 +17,6 @@ type Handler struct {
 
 func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
-}
-
-// RequireToken bảo vệ webhook nhận tin bằng header X-Inbound-Token.
-func RequireToken(token string, next http.HandlerFunc) http.HandlerFunc {
-	want := sha256.Sum256([]byte(token))
-	return func(w http.ResponseWriter, r *http.Request) {
-		// Băm trước để hai vế luôn dài bằng nhau: ConstantTimeCompare trả về
-		// ngay khi độ dài khác nhau, tức là lộ độ dài token.
-		got := sha256.Sum256([]byte(r.Header.Get("X-Inbound-Token")))
-		if subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
-			httpx.WriteError(w, r, httpx.Unauthorized())
-			return
-		}
-		next(w, r)
-	}
-}
-
-func (h *Handler) Receive(w http.ResponseWriter, r *http.Request) {
-	var in InboundMessage
-	if err := httpx.Decode(w, r, &in); err != nil {
-		httpx.WriteError(w, r, err)
-		return
-	}
-	result, err := h.service.ReceiveInbound(r.Context(), in)
-	if err != nil {
-		writeError(w, r, err)
-		return
-	}
-	status := http.StatusCreated
-	if result.Duplicate {
-		status = http.StatusOK
-	}
-	httpx.JSON(w, status, result)
 }
 
 // Reply phải được bọc bởi auth RequireUser.
@@ -93,7 +59,7 @@ func (h *Handler) ListMessages(w http.ResponseWriter, r *http.Request) {
 }
 
 func writeError(w http.ResponseWriter, r *http.Request, err error) {
-	var invalid ValidationError
+	var invalid inbound.ValidationError
 	if errors.As(err, &invalid) {
 		httpx.WriteError(w, r, httpx.Invalid("Dữ liệu không hợp lệ", invalid))
 		return

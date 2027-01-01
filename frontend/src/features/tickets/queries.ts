@@ -8,18 +8,17 @@ import {
 import { toast } from 'sonner'
 import { api } from '@/api/client'
 import type { Message, TicketStatus } from '@/api/types'
+import { usePollInterval } from '@/features/realtime/polling'
 import { useDrafts } from './drafts'
 
-// Tuần 1 dùng polling; tuần 2 sẽ thay bằng real time.
-const POLL_MS = 5000
-
 export function useTicketList(status: TicketStatus | undefined, q: string) {
+  const pollInterval = usePollInterval()
   return useInfiniteQuery({
     queryKey: ['tickets', 'list', status, q],
     queryFn: ({ pageParam }) => api.listTickets({ status, q }, pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.nextCursor,
-    refetchInterval: POLL_MS,
+    refetchInterval: pollInterval,
     // Đang gõ tìm kiếm thì giữ kết quả cũ; đổi hộp thì không, để khỏi hiện ticket của hộp khác.
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[2] === status ? previous : undefined,
@@ -27,10 +26,11 @@ export function useTicketList(status: TicketStatus | undefined, q: string) {
 }
 
 export function useCustomerTickets(customerEmail: string) {
+  const pollInterval = usePollInterval()
   return useQuery({
     queryKey: ['tickets', 'customer', customerEmail],
     queryFn: async () => (await api.listTickets({ customerEmail }, null)).tickets,
-    refetchInterval: POLL_MS,
+    refetchInterval: pollInterval,
   })
 }
 
@@ -44,26 +44,29 @@ export function useTicketSearch(q: string) {
 }
 
 export function useTicketCounts() {
+  const pollInterval = usePollInterval()
   return useQuery({
     queryKey: ['counts'],
     queryFn: async () => (await api.ticketCounts()).counts,
-    refetchInterval: POLL_MS,
+    refetchInterval: pollInterval,
   })
 }
 
 export function useTicket(id: number) {
+  const pollInterval = usePollInterval()
   return useQuery({
     queryKey: ['ticket', id],
     queryFn: async () => (await api.getTicket(id)).ticket,
-    refetchInterval: POLL_MS,
+    refetchInterval: pollInterval,
   })
 }
 
 export function useMessages(id: number) {
+  const pollInterval = usePollInterval()
   return useQuery({
     queryKey: ['messages', id],
     queryFn: async () => (await api.listMessages(id)).messages,
-    refetchInterval: POLL_MS,
+    refetchInterval: pollInterval,
   })
 }
 

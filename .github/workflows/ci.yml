@@ -66,9 +66,30 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 20
+      rabbitmq:
+        image: rabbitmq:4-management-alpine
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q check_port_connectivity"
+          --health-interval 10s
+          --health-timeout 10s
+          --health-retries 12
+          --health-start-period 20s
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
     env:
       TEST_DATABASE_URL: postgres://support:local-only-postgres-password@localhost:5432/support_inbox?sslmode=disable
       TEST_MONGO_URI: mongodb://localhost:27017
+      TEST_RABBITMQ_URL: amqp://guest:guest@localhost:5672/
+      TEST_REDIS_URL: redis://localhost:6379/0
     defaults:
       run:
         working-directory: backend
@@ -115,11 +136,17 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Khởi chạy stack
-        run: docker compose up --build --wait --wait-timeout 180
+        # Liệt kê tên service chạy lâu dài: migrate chạy một lần và thoát, dễ làm --wait hiểu nhầm.
+        run: docker compose up --build --wait --wait-timeout 240 web worker
       - name: Kiểm tra web và API
         run: |
           curl -fsS http://localhost:3000/ > /dev/null
           curl -fsS http://localhost:8080/readyz
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Nạp dữ liệu demo qua cổng web
+        run: node examples/seed-demo.mjs
       - name: In log khi lỗi
         if: failure()
         run: docker compose logs --no-color

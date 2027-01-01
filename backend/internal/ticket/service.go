@@ -10,12 +10,18 @@ type Store interface {
 	SetStatus(ctx context.Context, id int64, status Status) (Ticket, error)
 }
 
-type Service struct {
-	store Store
+// Notifier báo cho các client đang mở rằng một ticket vừa đổi.
+type Notifier interface {
+	TicketChanged(ctx context.Context, ticketID int64)
 }
 
-func NewService(store Store) *Service {
-	return &Service{store: store}
+type Service struct {
+	store    Store
+	notifier Notifier
+}
+
+func NewService(store Store, notifier Notifier) *Service {
+	return &Service{store: store, notifier: notifier}
 }
 
 func (s *Service) Get(ctx context.Context, id int64) (Ticket, error) {
@@ -49,5 +55,10 @@ func (s *Service) SetStatus(ctx context.Context, id int64, status Status) (Ticke
 	if status != StatusOpen && status != StatusClosed {
 		return Ticket{}, ErrInvalidStatus
 	}
-	return s.store.SetStatus(ctx, id, status)
+	t, err := s.store.SetStatus(ctx, id, status)
+	if err != nil {
+		return Ticket{}, err
+	}
+	s.notifier.TicketChanged(ctx, t.ID)
+	return t, nil
 }

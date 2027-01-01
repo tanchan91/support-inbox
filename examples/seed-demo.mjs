@@ -2,7 +2,8 @@
 // Chạy: node examples/seed-demo.mjs (cần Node 24+, không cần cài gói). Chạy lại nhiều lần vẫn an toàn.
 import { createHash } from 'node:crypto';
 
-const API_URL = process.env.API_URL ?? 'http://localhost:8080';
+// Mặc định qua cổng web (nginx) để tới cả intake lẫn api
+const API_URL = process.env.API_URL ?? 'http://localhost:3000';
 const INBOUND_TOKEN = process.env.INBOUND_TOKEN ?? 'local-inbound-token';
 const AGENT_EMAIL = process.env.SEED_AGENT_EMAIL ?? 'agent@example.com';
 const AGENT_PASSWORD = process.env.SEED_AGENT_PASSWORD ?? 'local-agent-password';
@@ -78,21 +79,60 @@ async function api(method, path, body, headers = {}) {
   return { status: res.status, data, res };
 }
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Tìm tin khách đã gửi trong mọi ticket cùng kênh; trả về null nếu chưa có
+async function findCustomerMessage(c, body) {
+  const tickets = [];
+  let cursor = null;
+  do {
+    const query = new URLSearchParams({ customerEmail: c.email, limit: '100' });
+    if (cursor) query.set('cursor', cursor);
+    const page = (await api('GET', `/api/tickets?${query}`)).data;
+    tickets.push(...page.tickets);
+    cursor = page.nextCursor;
+  } while (cursor);
+  // Khách có thể có ticket đã đóng và ticket đang mở trên cùng kênh, nên phải xem hết
+  for (const t of tickets.filter((t) => t.channel === c.channel)) {
+    const messages = (await api('GET', `/api/tickets/${t.id}/messages`)).data.messages;
+    const m = messages.find((m) => m.direction === 'inbound' && m.body === body);
+    if (m) return { ticketId: t.id, messageId: m.id };
+  }
+  return null;
+}
+
+// Tin đi qua queue nên phải chờ worker ghi xong
+async function waitForCustomerMessage(c, body, turn) {
+  const deadline = Date.now() + 15_000;
+  for (;;) {
+    const found = await findCustomerMessage(c, body);
+    if (found) return found;
+    if (Date.now() >= deadline) {
+      throw new Error(`Hết 15 giây mà tin ${c.id} lượt ${turn} chưa xuất hiện. Kiểm tra log intake và worker.`);
+    }
+    await sleep(100);
+  }
+}
+
 async function seedConversation(c) {
-  let ticketId = null; // lấy từ lượt khách đầu tiên, các lượt sau dùng lại
+  let ticketId = null; // lấy từ tin khách, các lượt nhân viên dùng lại
   let lastId = null;
   let created = 0;
   for (let i = 0; i < c.turns.length; i++) {
     const turn = c.turns[i];
     if (turn.from === 'customer') {
-      // Gửi lại cùng externalId trả duplicate: true và không đổi dữ liệu
-      const r = await api('POST', '/api/inbound/messages', {
-        externalId: `demo-${c.id}-${i}`, channel: c.channel, customerEmail: c.email,
-        customerName: c.name, subject: c.subject, body: turn.body,
-      }, { 'X-Inbound-Token': INBOUND_TOKEN });
-      ticketId = r.data.ticketId;
-      lastId = r.data.messageId;
-      if (!r.data.duplicate) created++;
+      // Đã có tin thì không gửi lại. Gửi lại cùng externalId cũng an toàn: worker bỏ qua bản trùng
+      let found = await findCustomerMessage(c, turn.body);
+      if (!found) {
+        await api('POST', '/api/inbound/messages', {
+          externalId: `demo-${c.id}-${i}`, channel: c.channel, customerEmail: c.email,
+          customerName: c.name, subject: c.subject, body: turn.body,
+        }, { 'X-Inbound-Token': INBOUND_TOKEN });
+        created++;
+        found = await waitForCustomerMessage(c, turn.body, i);
+      }
+      ticketId = found.ticketId;
+      lastId = found.messageId;
     } else {
       // Gửi lại cùng clientMessageId trả 200 với tin đã lưu
       const r = await api('POST', `/api/tickets/${ticketId}/messages`, {

@@ -28,10 +28,10 @@ func (t *Tokens) Issue(userID int64) (string, error) {
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(t.secret)
 }
 
-// Verify trả về id người dùng nếu token hợp lệ.
-func (t *Tokens) Verify(token string) (int64, error) {
+// Verify trả về id người dùng và hạn của phiên nếu token hợp lệ.
+func (t *Tokens) Verify(token string) (userID int64, expiresAt time.Time, err error) {
 	var claims jwt.RegisteredClaims
-	_, err := jwt.ParseWithClaims(token, &claims,
+	_, err = jwt.ParseWithClaims(token, &claims,
 		func(*jwt.Token) (any, error) { return t.secret, nil },
 		// Chốt thuật toán: không để header của token tự quyết định cách kiểm tra.
 		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
@@ -40,7 +40,8 @@ func (t *Tokens) Verify(token string) (int64, error) {
 		jwt.WithTimeFunc(t.now),
 	)
 	if err != nil {
-		return 0, err
+		return 0, time.Time{}, err
 	}
-	return strconv.ParseInt(claims.Subject, 10, 64)
+	userID, err = strconv.ParseInt(claims.Subject, 10, 64)
+	return userID, claims.ExpiresAt.Time, err
 }

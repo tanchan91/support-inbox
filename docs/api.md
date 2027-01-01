@@ -1,4 +1,4 @@
-# Hợp đồng API (tuần 1)
+# Hợp đồng API
 
 Backend và frontend đều bám theo file này. Muốn đổi API thì sửa ở đây trước.
 
@@ -23,6 +23,8 @@ Backend và frontend đều bám theo file này. Muốn đổi API thì sửa �
 | 409 | `ticket_closed` | Trả lời ticket đã đóng |
 | 409 | `open_ticket_exists` | Mở lại ticket khi khách đã có ticket khác chưa đóng trên cùng kênh |
 | 413 | `payload_too_large` | Body quá 64 KiB |
+| 429 | `too_many_attempts` | Đăng nhập sai quá nhiều lần; kèm header `Retry-After` (giây) |
+| 503 | `unavailable` | `intake` chưa đưa được tin vào queue, gửi lại cùng `externalId` là an toàn; hoặc `/readyz` khi một phụ thuộc chưa sẵn sàng |
 | 500 | `internal` | Lỗi khác; chi tiết chỉ nằm trong log |
 
 ## Xác thực
@@ -87,8 +89,10 @@ Body `{ "email", "password" }` → `200 { "user": User }` và đặt cookie.
 - Bắt buộc mọi trường trừ `subject` (mặc định `"(không có tiêu đề)"`).
 - Giới hạn theo rune: `externalId` 200, `channel` 32 (`[a-z0-9_-]+`), `customerEmail` 254, `customerName` 120, `subject` 200, `body` 10000. Email được trim và chuyển chữ thường; `body` chỉ toàn khoảng trắng là không hợp lệ.
 - Khách đang có ticket chưa đóng trên cùng kênh: tin được thêm vào ticket đó và ticket về `open`. Nếu không: tạo ticket mới.
-- `201 { "ticketId": 1, "messageId": "...", "duplicate": false }`.
-- Gửi lại cùng `(channel, externalId)`: `200`, cùng `ticketId` và `messageId`, `duplicate: true`, không đổi dữ liệu.
+- `202 { "status": "accepted" }`: tin đã nằm an toàn trong queue, ticket sẽ xuất hiện sau đó. Không có `ticketId` vì lúc này ticket chưa được tạo.
+- `503 unavailable`: chưa nhận được, hãy gửi lại.
+- Gửi lại cùng `(channel, externalId)` vẫn `202`; `worker` bỏ qua bản trùng, không đổi dữ liệu.
+- Do tiến trình `intake` phục vụ. Xem [messaging.md](messaging.md).
 
 ### `GET /api/tickets?status=open&q=...&customerEmail=...&limit=20&cursor=...`
 - `status` tuỳ chọn; `limit` 1–100, mặc định 20; `cursor` là chuỗi mờ lấy từ trang trước.
@@ -117,5 +121,8 @@ Body `{ "clientMessageId": "<uuid>", "body": "..." }` → `201 { "message": Mess
 - `body` tối đa 10000 rune, không được toàn khoảng trắng.
 - Gửi lại cùng `clientMessageId` cho cùng ticket: `200` với đúng tin đã lưu.
 
+### `GET /api/ws`
+WebSocket báo thay đổi, xem [messaging.md](messaging.md).
+
 ### `GET /healthz`, `GET /readyz` (không có tiền tố `/api`)
-`healthz`: tiến trình còn sống → `200`. `readyz`: ping được PostgreSQL và MongoDB → `200`, ngược lại `503`.
+`healthz`: tiến trình còn sống → `200`. `readyz` → `200` khi phụ thuộc bắt buộc đều sẵn sàng, ngược lại `503`: `api` cần PostgreSQL và MongoDB; `intake` cần RabbitMQ; `worker` cần cả ba. Redis không tính, vì thiếu Redis hệ thống vẫn chạy được, chỉ kém tức thời.

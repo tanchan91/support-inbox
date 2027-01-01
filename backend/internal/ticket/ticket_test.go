@@ -50,7 +50,7 @@ func TestListPaging(t *testing.T) {
 		wantNext      bool
 	}{{0, 0, false}, {2, 2, false}, {3, 2, true}}
 	for _, tt := range tests {
-		page, next, err := NewService(fakeStore{n: tt.rows}).List(context.Background(), Filter{}, nil, 2)
+		page, next, err := NewService(fakeStore{n: tt.rows}, noopNotifier{}).List(context.Background(), Filter{}, nil, 2)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -107,7 +107,7 @@ func TestListFilterParams(t *testing.T) {
 	for _, tt := range tests {
 		var got Filter
 		w := httptest.NewRecorder()
-		NewHandler(NewService(filterStore{got: &got})).List(w, httptest.NewRequest("GET", "/api/tickets?"+tt.query, nil))
+		NewHandler(NewService(filterStore{got: &got}, noopNotifier{})).List(w, httptest.NewRequest("GET", "/api/tickets?"+tt.query, nil))
 		if tt.badField != "" {
 			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"fields":{"`+tt.badField+`":`) {
 				t.Errorf("%q: got %d %s", tt.query, w.Code, w.Body)
@@ -119,7 +119,7 @@ func TestListFilterParams(t *testing.T) {
 }
 
 func TestHandlerValidation(t *testing.T) {
-	h := NewHandler(NewService(fakeStore{}))
+	h := NewHandler(NewService(fakeStore{}, noopNotifier{}))
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/tickets", h.List)
 	mux.HandleFunc("PATCH /api/tickets/{id}", h.Update)
@@ -144,3 +144,7 @@ func TestHandlerValidation(t *testing.T) {
 		}
 	}
 }
+
+type noopNotifier struct{}
+
+func (noopNotifier) TicketChanged(context.Context, int64) {}

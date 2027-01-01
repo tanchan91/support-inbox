@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"support-inbox/backend/internal/conversation"
+	"support-inbox/backend/internal/inbound"
 	"support-inbox/backend/internal/ticket"
 )
 
@@ -32,29 +33,47 @@ type MessageStore interface {
 	ListByTicket(ctx context.Context, ticketID int64, limit int) ([]conversation.Message, error)
 }
 
+// Notifier báo cho các client đang mở rằng một ticket vừa đổi. Không trả lỗi:
+// dữ liệu đã ghi xong, gửi thông báo hỏng thì không được làm hỏng thao tác.
+type Notifier interface {
+	TicketChanged(ctx context.Context, ticketID int64)
+}
+
 type Service struct {
 	tickets  TicketStore
 	messages MessageStore
+	notifier Notifier
 	now      func() time.Time
 }
 
-func NewService(tickets TicketStore, messages MessageStore, now func() time.Time) *Service {
-	return &Service{tickets: tickets, messages: messages, now: now}
+func NewService(tickets TicketStore, messages MessageStore, notifier Notifier, now func() time.Time) *Service {
+	return &Service{tickets: tickets, messages: messages, notifier: notifier, now: now}
 }
 
 type Received struct {
-	TicketID  int64  `json:"ticketId"`
-	MessageID string `json:"messageId"`
-	Duplicate bool   `json:"duplicate"`
+	TicketID  int64
+	MessageID string
+	Duplicate bool
 }
 
-// ReceiveInbound nhận một tin từ khách. Gọi lại với cùng (channel, externalId) là an toàn.
-func (s *Service) ReceiveInbound(ctx context.Context, in InboundMessage) (Received, error) {
-	in, err := in.normalize()
+// ReceiveInbound nhận một tin từ khách. receivedAt là lúc intake nhận tin, nên
+// tin phải xử lý lại sau vài phút vẫn nằm đúng chỗ trong hội thoại.
+// Gọi lại với cùng (channel, externalId) là an toàn.
+func (s *Service) ReceiveInbound(ctx context.Context, in inbound.Message, receivedAt time.Time) (Received, error) {
+	in, err := in.Normalize()
 	if err != nil {
 		return Received{}, err
 	}
+	result, err := s.store(ctx, in, timestamp(receivedAt))
+	if err != nil {
+		return Received{}, err
+	}
+	// Báo cả khi là bản trùng, phòng lần trước tiến trình chết ngay trước lúc báo.
+	s.notifier.TicketChanged(ctx, result.TicketID)
+	return result, nil
+}
 
+func (s *Service) store(ctx context.Context, in inbound.Message, at time.Time) (Received, error) {
 	// 1. Đã nhận tin này rồi thì không đụng vào dữ liệu nữa.
 	existing, err := s.messages.FindByExternalID(ctx, in.Channel, in.ExternalID)
 	if err == nil {
@@ -65,7 +84,6 @@ func (s *Service) ReceiveInbound(ctx context.Context, in InboundMessage) (Receiv
 	}
 
 	// 2. Ghi ticket trước vì tin nhắn cần ticketId.
-	at := s.timestamp()
 	t, err := s.tickets.UpsertActive(ctx, ticket.Inbound{
 		Channel:       in.Channel,
 		CustomerEmail: in.CustomerEmail,
@@ -141,7 +159,7 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, author Author, in R
 		AuthorName:      author.Name,
 		AuthorID:        author.ID,
 		Body:            in.Body,
-		CreatedAt:       s.timestamp(),
+		CreatedAt:       timestamp(s.now()),
 	})
 	if errors.Is(err, conversation.ErrDuplicate) {
 		existing, err := s.messages.FindByClientID(ctx, ticketID, in.ClientMessageID)
@@ -156,6 +174,7 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, author Author, in R
 	if err := s.tickets.MarkReplied(ctx, ticketID, preview(msg.Body), msg.CreatedAt); err != nil {
 		return msg, false, fmt.Errorf("mark ticket replied: %w", err)
 	}
+	s.notifier.TicketChanged(ctx, ticketID)
 	return msg, true, nil
 }
 
@@ -165,6 +184,7 @@ func (s *Service) replayReply(ctx context.Context, m conversation.Message) (conv
 	if err := s.tickets.MarkReplied(ctx, m.TicketID, preview(m.Body), m.CreatedAt); err != nil {
 		return conversation.Message{}, false, fmt.Errorf("mark ticket replied: %w", err)
 	}
+	s.notifier.TicketChanged(ctx, m.TicketID)
 	return m, false, nil
 }
 
@@ -185,8 +205,8 @@ func (s *Service) ListMessages(ctx context.Context, ticketID int64) ([]conversat
 
 // timestamp cắt về mili giây vì MongoDB chỉ lưu tới đó. Nếu PostgreSQL giữ micro
 // giây thì điều kiện so sánh thời gian trong MarkReplied sẽ sai.
-func (s *Service) timestamp() time.Time {
-	return s.now().UTC().Truncate(time.Millisecond)
+func timestamp(t time.Time) time.Time {
+	return t.UTC().Truncate(time.Millisecond)
 }
 
 func duplicateOf(m conversation.Message) Received {

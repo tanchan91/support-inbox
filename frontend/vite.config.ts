@@ -20,7 +20,9 @@ export default defineConfig({
   },
   server: {
     // Khi dev, chuyển /api sang backend để cookie cùng origin như production.
-    proxy: { '/api': 'http://localhost:8080' },
+    // Dùng dạng object để giữ nguyên Host: dạng chuỗi tự bật changeOrigin, khi đó
+    // server thấy Origin khác Host và từ chối WebSocket.
+    proxy: { '/api': { target: 'http://localhost:8080', ws: true } },
   },
   test: {
     environment: 'jsdom',

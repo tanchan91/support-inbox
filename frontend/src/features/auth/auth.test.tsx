@@ -36,6 +36,19 @@ describe('đăng nhập', () => {
     expect(screen.getByRole('button', { name: 'Đăng nhập' })).toBeTruthy()
   })
 
+  it('sai quá nhiều lần thì hiện thông báo 429 và vẫn bấm lại được', async () => {
+    mockApi({
+      'GET /api/auth/me': unauthorized,
+      'POST /api/auth/login': () =>
+        apiError(429, 'too_many_attempts', 'Đăng nhập sai quá nhiều lần, hãy thử lại sau 15 phút'),
+    })
+
+    await submitLogin(renderApp('/login'))
+
+    expect((await screen.findByRole('alert')).textContent).toContain('thử lại sau 15 phút')
+    expect(screen.getByRole('button', { name: 'Đăng nhập' }).hasAttribute('disabled')).toBe(false)
+  })
+
   it('gặp 401 ở API khác thì quay về trang đăng nhập', async () => {
     mockApi({
       'GET /api/auth/me': () => json({ user }),

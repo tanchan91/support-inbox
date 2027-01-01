@@ -86,11 +86,12 @@ export function TicketList({ className, leading, trailing }: Props) {
 
 // Vùng cuộn của danh sách, tự tải trang tiếp khi gần tới cuối.
 function ListScroll({ list, children }: { list: ReturnType<typeof useTicketList>; children: ReactNode }) {
-  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, isPlaceholderData, fetchNextPage } = list
+  const { hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError, isPlaceholderData, fetchNextPage } = list
   const scrollRef = useRef<HTMLDivElement>(null)
   const moreRef = useRef<HTMLDivElement>(null)
   const canLoad = hasNextPage && !isPlaceholderData
-  const autoLoad = canLoad && !isFetchingNextPage && !isFetchNextPageError
+  // fetchNextPage huỷ lần tải lại đang chạy, làm danh sách giữ dữ liệu cũ; đợi nó xong đã.
+  const autoLoad = canLoad && !isFetching && !isFetchNextPageError
 
   useEffect(() => {
     if (!autoLoad || !moreRef.current || typeof IntersectionObserver === 'undefined') return
@@ -112,7 +113,7 @@ function ListScroll({ list, children }: { list: ReturnType<typeof useTicketList>
       )}
       {canLoad && (
         <div ref={moreRef} className="flex justify-center p-3">
-          <Button variant="ghost" disabled={isFetchingNextPage} onClick={() => fetchNextPage()}>
+          <Button variant="ghost" disabled={isFetching} onClick={() => fetchNextPage()}>
             {isFetchingNextPage ? 'Đang tải…' : 'Tải thêm'}
           </Button>
         </div>

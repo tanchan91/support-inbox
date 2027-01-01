@@ -33,7 +33,7 @@ func TestTokens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id, err := tokens.Verify(issued); err != nil || id != 7 {
+	if id, _, err := tokens.Verify(issued); err != nil || id != 7 {
 		t.Fatalf("Verify = %d, %v", id, err)
 	}
 
@@ -46,7 +46,7 @@ func TestTokens(t *testing.T) {
 		"garbage":      "abc",
 	}
 	for name, token := range bad {
-		if _, err := tokens.Verify(token); err == nil {
+		if _, _, err := tokens.Verify(token); err == nil {
 			t.Errorf("%s: token accepted", name)
 		}
 	}
@@ -79,7 +79,7 @@ func newTestHandler(t *testing.T) *Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewHandler(service, NewTokens(testSecret, time.Now), users, true)
+	return NewHandler(service, NewTokens(testSecret, time.Now), users, &fakeLimiter{}, true)
 }
 
 func TestLogin(t *testing.T) {
@@ -156,5 +156,47 @@ func TestLogoutClearsCookie(t *testing.T) {
 	cookies := w.Result().Cookies()
 	if w.Code != http.StatusNoContent || len(cookies) != 1 || cookies[0].MaxAge >= 0 {
 		t.Fatalf("got %d %v", w.Code, cookies)
+	}
+}
+
+// fakeLimiter chặn khi blocked > 0 và ghi lại các lần gọi.
+type fakeLimiter struct {
+	blocked time.Duration
+	allowed []string
+	resets  []string
+}
+
+func (f *fakeLimiter) Allow(_ *http.Request, email string) (time.Duration, bool) {
+	f.allowed = append(f.allowed, email)
+	return f.blocked, f.blocked == 0
+}
+
+func (f *fakeLimiter) Reset(_ *http.Request, email string) { f.resets = append(f.resets, email) }
+
+func TestLoginRateLimit(t *testing.T) {
+	h := newTestHandler(t)
+	limiter := &fakeLimiter{}
+	h.limiter = limiter
+	login := func(password string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		body := `{"email":" Agent@Example.com ","password":"` + password + `"}`
+		h.Login(w, httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(body)))
+		return w
+	}
+
+	login("nope")
+	if len(limiter.resets) != 0 {
+		t.Fatal("counter reset on wrong password")
+	}
+	login("pass")
+	if len(limiter.resets) != 1 || limiter.allowed[0] != "agent@example.com" || limiter.resets[0] != "agent@example.com" {
+		t.Fatalf("allowed=%v resets=%v", limiter.allowed, limiter.resets)
+	}
+
+	// Đã bị chặn thì mật khẩu đúng cũng không vào được.
+	limiter.blocked = 90*time.Second + time.Millisecond
+	w := login("pass")
+	if w.Code != 429 || w.Header().Get("Retry-After") != "91" || !strings.Contains(w.Body.String(), "too_many_attempts") || len(w.Result().Cookies()) != 0 {
+		t.Fatalf("got %d %v %s", w.Code, w.Header(), w.Body)
 	}
 }
