@@ -11,6 +11,8 @@ const KEYS = [
   ['ticket', 2],
   ['messages', 2],
   ['me'],
+  ['ai-draft', 1],
+  ['ai-draft', 2],
 ]
 
 beforeEach(() => {
@@ -45,21 +47,21 @@ describe('tải lại theo sự kiện', () => {
     const { invalidator, calls } = await setup()
     invalidator.handle({ type: 'ticket.changed', ticketId: 1 })
     await vi.advanceTimersByTimeAsync(300)
-    expect(calls()).toEqual([1, 1, 1, 1, 1, 0, 0, 0])
+    expect(calls()).toEqual([1, 1, 1, 1, 1, 0, 0, 0, 1, 0])
   })
 
   it.each(['ready', 'resync'] as const)('%s tải lại mọi dữ liệu ticket', async (type) => {
     const { invalidator, calls } = await setup()
     invalidator.handle({ type })
     await vi.advanceTimersByTimeAsync(300)
-    expect(calls()).toEqual([1, 1, 1, 1, 1, 1, 1, 0])
+    expect(calls()).toEqual([1, 1, 1, 1, 1, 1, 1, 0, 1, 1])
   })
 
   it('50 sự kiện dồn dập chỉ tải lại một lần', async () => {
     const { invalidator, calls } = await setup()
     for (let i = 0; i < 50; i++) invalidator.handle({ type: 'ticket.changed', ticketId: 1 })
     await vi.advanceTimersByTimeAsync(1000)
-    expect(calls()).toEqual([1, 1, 1, 1, 1, 0, 0, 0])
+    expect(calls()).toEqual([1, 1, 1, 1, 1, 0, 0, 0, 1, 0])
   })
 
   it('sự kiện đến khi đang tải thì tải thêm đúng một đợt sau đó', async () => {
@@ -69,7 +71,7 @@ describe('tải lại theo sự kiện', () => {
     invalidator.handle({ type: 'ticket.changed', ticketId: 2 })
     invalidator.handle({ type: 'ticket.changed', ticketId: 2 })
     await vi.advanceTimersByTimeAsync(1000)
-    expect(calls()).toEqual([2, 2, 2, 1, 1, 1, 1, 0])
+    expect(calls()).toEqual([2, 2, 2, 1, 1, 1, 1, 0, 1, 1])
     expect(queryClient.getQueryData(['counts'])).toBe(3)
   })
 

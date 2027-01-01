@@ -1,5 +1,5 @@
 import { request } from './request'
-import type { Message, Ticket, TicketCounts, TicketFilter, TicketPage, User } from './types'
+import type { AiDraft, Message, Ticket, TicketCounts, TicketFilter, TicketPage, User } from './types'
 
 export { ApiError } from './request'
 
@@ -23,8 +23,11 @@ export const api = {
   setTicketStatus: (id: number, status: 'open' | 'closed') =>
     request<{ ticket: Ticket }>('PATCH', `/tickets/${id}`, { status }),
   listMessages: (id: number) => request<{ messages: Message[] }>('GET', `/tickets/${id}/messages`),
-  sendMessage: (id: number, clientMessageId: string, body: string) =>
-    request<{ message: Message }>('POST', `/tickets/${id}/messages`, { clientMessageId, body }),
+  sendMessage: (id: number, clientMessageId: string, body: string, draftId?: number) =>
+    request<{ message: Message }>('POST', `/tickets/${id}/messages`, { clientMessageId, body, draftId }),
+  getAiDraft: (id: number) => request<{ draft: AiDraft | null }>('GET', `/tickets/${id}/draft`),
+  requestAiDraft: (id: number) => request<{ draft: AiDraft | null }>('POST', `/tickets/${id}/draft`),
+  dismissAiDraft: (id: number, draftId: number) => request<void>('DELETE', `/tickets/${id}/draft?draftId=${draftId}`),
   retryMessage: (ticketId: number, messageId: string) =>
     request<{ message: Message }>('POST', `/tickets/${ticketId}/messages/${messageId}/retry`),
 }

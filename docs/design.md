@@ -69,6 +69,15 @@ Không bao giờ chỉ dùng màu để phân biệt.
 
 **Ô soạn.** Tự cao theo nội dung, tối đa 40% chiều cao. `Ctrl/⌘+Enter` để gửi, có ghi chú phím tắt. Có bản nháp thì danh sách hiện "Bản nháp". Lỗi gửi hiện ngay tại ô soạn kèm "Thử lại".
 
+**Nháp của AI.** Nằm ngay trên ô soạn, cùng cột 760px, là một dải gọn chứ không phải cửa sổ chat thứ hai. Luôn ghi rõ "AI soạn nháp" để không nhầm với tin đã gửi, và không dùng màu riêng cho AI.
+- Đang soạn: một dòng "AI đang soạn nháp", không chiếm chỗ của nháp.
+- Có nháp: nội dung, các nguồn bấm để xem nguyên đoạn, nút "Dùng nháp", "Soạn lại", "Bỏ". "Dùng nháp" chép vào ô soạn để sửa, không gửi thẳng; ô soạn đang có chữ thì hỏi trước khi thay.
+- Đang soạn: có nút "Bỏ", để dòng chờ không treo mãi khi tiến trình AI không chạy.
+- Cần người: lý do và ghi chú ngắn, không có nút dùng.
+- Lỗi: một dòng nói lý do và "Thử lại". Hết lượt gọi miễn phí thì nói đúng như vậy.
+- Nháp dài thì thu gọn; khung tin nhắn luôn còn đủ chỗ đọc, nhất là trên điện thoại.
+- Nháp mới tới không được giật ô soạn hay cướp focus khi nhân viên đang gõ.
+
 **Đóng ticket.** Không hỏi xác nhận vì mở lại được; hiện toast có nút "Mở lại". Gọi là "Mở lại" chứ không phải "Hoàn tác": ticket đang chờ khách khi mở lại sẽ thành "Cần trả lời".
 
 **Tìm nhanh (`Ctrl/⌘+K`).** Tìm ticket trên mọi hộp, chuyển hộp, đổi giao diện, đăng xuất.
@@ -85,4 +94,4 @@ Ngắn, chủ động, không cảm thán, không thuật ngữ kỹ thuật. N�
 
 ## Không làm
 
-Không hiển thị tính năng chưa có (gán người, nhãn, AI), không số liệu giả, không trạng thái "đang online" khi hệ thống không biết.
+Không hiển thị tính năng chưa có (gán người, nhãn), không số liệu giả, không trạng thái "đang online" khi hệ thống không biết.

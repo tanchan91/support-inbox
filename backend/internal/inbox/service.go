@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"support-inbox/backend/internal/conversation"
@@ -34,6 +35,12 @@ type MessageStore interface {
 	Retry(ctx context.Context, ticketID int64, messageID string, now time.Time) (conversation.Message, error)
 }
 
+// DraftStore is what inbox needs from the AI drafts.
+type DraftStore interface {
+	Request(ctx context.Context, ticketID int64, messageAt time.Time) error
+	RecordReply(ctx context.Context, ticketID, draftID int64, body string) error
+}
+
 // Notifier tells the open clients that a ticket has just changed. It returns no error:
 // the data is already written, and a failed notification must not fail the operation.
 type Notifier interface {
@@ -43,17 +50,20 @@ type Notifier interface {
 type Service struct {
 	tickets  TicketStore
 	messages MessageStore
+	drafts   DraftStore
 	notifier Notifier
 	now      func() time.Time
 }
 
-func NewService(tickets TicketStore, messages MessageStore, notifier Notifier, now func() time.Time) *Service {
-	return &Service{tickets: tickets, messages: messages, notifier: notifier, now: now}
+func NewService(tickets TicketStore, messages MessageStore, drafts DraftStore, notifier Notifier, now func() time.Time) *Service {
+	return &Service{tickets: tickets, messages: messages, drafts: drafts, notifier: notifier, now: now}
 }
 
 type Received struct {
 	TicketID  int64
 	MessageID string
+	// At is when the stored message was received; for a duplicate, the first time.
+	At        time.Time
 	Duplicate bool
 }
 
@@ -69,9 +79,13 @@ func (s *Service) ReceiveInbound(ctx context.Context, in inbound.Message, receiv
 	if err != nil {
 		return Received{}, err
 	}
-	// Notify even for a duplicate, in case the process died last time just before
-	// notifying.
+	// Also for a duplicate, in case the process died last time right after storing.
+	err = s.drafts.Request(ctx, result.TicketID, result.At)
+	// Notify even if that failed: the message is stored and must show up.
 	s.notifier.TicketChanged(ctx, result.TicketID)
+	if err != nil {
+		return Received{}, fmt.Errorf("request draft: %w", err)
+	}
 	return result, nil
 }
 
@@ -121,7 +135,7 @@ func (s *Service) store(ctx context.Context, in inbound.Message, at time.Time) (
 	if err != nil {
 		return Received{}, fmt.Errorf("insert message: %w", err)
 	}
-	return Received{TicketID: t.ID, MessageID: m.ID}, nil
+	return Received{TicketID: t.ID, MessageID: m.ID, At: m.CreatedAt}, nil
 }
 
 // Author is the agent who is replying.
@@ -182,6 +196,11 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, author Author, in R
 	if err := s.tickets.MarkReplied(ctx, ticketID, preview(msg.Body), msg.CreatedAt); err != nil {
 		return msg, false, fmt.Errorf("mark ticket replied: %w", err)
 	}
+	// Only a measurement: the reply is stored, so a failure here must not fail it. It
+	// comes after MarkReplied, from when on no draft can become ready unnoticed.
+	if err := s.drafts.RecordReply(ctx, ticketID, in.DraftID, msg.Body); err != nil {
+		slog.WarnContext(ctx, "record draft outcome", "ticket_id", ticketID, "error", err)
+	}
 	s.notifier.TicketChanged(ctx, ticketID)
 	return msg, true, nil
 }
@@ -223,5 +242,5 @@ func timestamp(t time.Time) time.Time {
 }
 
 func duplicateOf(m conversation.Message) Received {
-	return Received{TicketID: m.TicketID, MessageID: m.ID, Duplicate: true}
+	return Received{TicketID: m.TicketID, MessageID: m.ID, At: m.CreatedAt, Duplicate: true}
 }

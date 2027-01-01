@@ -15,6 +15,7 @@ import (
 	"support-inbox/backend/internal/config"
 	"support-inbox/backend/internal/conversation"
 	"support-inbox/backend/internal/database"
+	"support-inbox/backend/internal/draft"
 	"support-inbox/backend/internal/httpx"
 	"support-inbox/backend/internal/inbox"
 	"support-inbox/backend/internal/realtime"
@@ -50,7 +51,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	defer client.Close()
 
 	notifier := realtime.NewPublisher(rdb, realtime.Channel, logger)
-	service := inbox.NewService(ticket.NewRepo(pool), conversation.NewRepo(mongoDB), notifier, time.Now)
+	service := inbox.NewService(ticket.NewRepo(pool), conversation.NewRepo(mongoDB), draft.NewRepo(pool), notifier, time.Now)
 	handler := worker.New(service, client, topology, logger)
 
 	mux := http.NewServeMux()

@@ -89,3 +89,30 @@ func TestLoadSender(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadAssistant(t *testing.T) {
+	env := map[string]string{"DATABASE_URL": "postgres://x", "MONGO_URI": "mongodb://x", "REDIS_URL": "redis://x"}
+	getenv := func(k string) string { return env[k] }
+
+	// No Gemini key is fine: the process runs with AI turned off.
+	c, err := LoadAssistant(getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantAI := AI{GeminiModel: "gemini-3.5-flash-lite", RPM: 10}
+	wantEmbeddings := Embeddings{URL: "http://ollama:11434", Model: "bge-m3"}
+	if c.AI != wantAI || c.Embeddings != wantEmbeddings {
+		t.Fatalf("defaults: %+v", c)
+	}
+
+	env["AI_RPM"] = "0"
+	if _, err := LoadAssistant(getenv); err == nil || !strings.Contains(err.Error(), "AI_RPM") {
+		t.Fatalf("AI_RPM=0: %v", err)
+	}
+}
+
+func TestLoadEval(t *testing.T) {
+	if _, _, _, err := LoadEval(func(string) string { return "" }); err == nil || !strings.Contains(err.Error(), "DATABASE_URL") {
+		t.Fatalf("without a database: %v", err)
+	}
+}

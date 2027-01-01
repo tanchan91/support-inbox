@@ -30,6 +30,20 @@ export type Message = {
   delivery?: Delivery
 }
 
+export type DraftSource = { id: string; title: string; heading: string; body: string }
+
+// A reply drafted by the assistant, following docs/ai.md. Not to be confused with the agent's unsent text.
+export type AiDraft = {
+  id: number
+  status: 'pending' | 'ready' | 'handoff' | 'failed'
+  body: string | null
+  reason: 'no_source' | 'needs_account' | 'complaint' | 'other' | null
+  note: string | null
+  error: 'quota' | 'unavailable' | null
+  sources: DraftSource[]
+  createdAt: string
+}
+
 export type TicketPage = { tickets: Ticket[]; nextCursor: string | null }
 
 export type TicketCounts = Record<TicketStatus, number>

@@ -9,6 +9,7 @@ import (
 type ReplyInput struct {
 	ClientMessageID string `json:"clientMessageId"`
 	Body            string `json:"body"`
+	DraftID         int64  `json:"draftId"` // the AI draft the agent started from, optional
 }
 
 const previewRunes = 140

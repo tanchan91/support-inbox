@@ -1,0 +1,791 @@
+[
+  {
+    "id": "h-dir-01",
+    "kind": "direct",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "Shop có ship ra nước ngoài không ạ? Mình đang ở Nhật"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "giao-hang#1"
+    ],
+    "mustInclude": [
+      [
+        "chưa nhận giao",
+        "chưa giao",
+        "không giao",
+        "chưa hỗ trợ",
+        "không hỗ trợ",
+        "chưa ship",
+        "không ship",
+        "chỉ giao",
+        "trong nước"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-dir-02",
+    "kind": "direct",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "Chuyển khoản thì shop giữ hàng cho mình bao lâu?"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "thanh-toan-hoa-don#3"
+    ],
+    "mustInclude": [
+      [
+        "24 giờ",
+        "24h",
+        "24 tiếng",
+        "1 ngày",
+        "một ngày"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-dir-03",
+    "kind": "direct",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "Link đặt lại mật khẩu có hiệu lực trong bao lâu vậy shop"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "chat-tai-khoan-rieng-tu#2"
+    ],
+    "mustInclude": [
+      [
+        "30 phút",
+        "30p",
+        "30 ph",
+        "nửa tiếng",
+        "nửa giờ"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-dir-04",
+    "kind": "direct",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "Shop mất bao lâu để gửi báo giá sỉ, báo giá đó dùng được tới khi nào?"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "mua-si#7"
+    ],
+    "mustInclude": [
+      [
+        "2 ngày",
+        "hai ngày",
+        "02 ngày"
+      ],
+      [
+        "15 ngày",
+        "mười lăm ngày"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-dir-05",
+    "kind": "direct",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "Men gốm bên mình có pha chì không ạ?"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "bao-quan-su-dung#6"
+    ],
+    "mustInclude": [
+      [
+        "không pha chì",
+        "không chứa chì",
+        "không có chì",
+        "không dùng chì"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-dir-06",
+    "kind": "direct",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "Chat của mình với shop được lưu trong bao lâu?"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "chat-tai-khoan-rieng-tu#5"
+    ],
+    "mustInclude": [
+      [
+        "12 tháng",
+        "mười hai tháng",
+        "1 năm",
+        "một năm"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-par-01",
+    "kind": "paraphrase",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "Mình đặt trên web rồi tự chạy qua lấy được k, có mất tiền ship ko, shop để dành tới mấy bữa?"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "gio-mo-cua-lien-he#4"
+    ],
+    "mustInclude": [
+      [
+        "7 ngày",
+        "bảy ngày",
+        "07 ngày",
+        "1 tuần",
+        "một tuần"
+      ],
+      [
+        "không tốn",
+        "không mất",
+        "miễn phí",
+        "không tính phí",
+        "không phải trả",
+        "free"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-par-02",
+    "kind": "paraphrase",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "Nhóm tụi mình hơn chục đứa muốn qua xem đồ, cứ thế kéo tới luôn hả?"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "gio-mo-cua-lien-he#4"
+    ],
+    "mustInclude": [
+      [
+        "báo trước",
+        "hẹn trước",
+        "đặt lịch trước",
+        "liên hệ trước",
+        "thông báo trước"
+      ],
+      [
+        "2 ngày",
+        "hai ngày",
+        "48 giờ",
+        "48h"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-par-03",
+    "kind": "paraphrase",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "shipper tới mà nhà ko có ai thì kiện đồ của mình đi đâu? muốn nhận lại thì sao"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "giao-hang#9"
+    ],
+    "mustInclude": [
+      [
+        "hoàn về",
+        "chuyển hoàn",
+        "trả về",
+        "quay về",
+        "gửi về"
+      ],
+      [
+        "phí giao",
+        "phí ship",
+        "phí vận chuyển",
+        "phí gửi"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-par-04",
+    "kind": "paraphrase",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "Cái ly dính một lớp nâu nâu do uống cà phê hoài, tẩy kiểu gì cho sạch mà không hư men?"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "bao-quan-su-dung#7"
+    ],
+    "mustInclude": [
+      [
+        "baking soda",
+        "bột nở",
+        "muối nở",
+        "giấm",
+        "dấm"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-par-05",
+    "kind": "paraphrase",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "Đồ xả kho giảm nửa giá, lỡ về nhà ngắm thấy chán thì đem trả dc hông?"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "doi-tra#4"
+    ],
+    "mustInclude": [
+      [
+        "không nhận đổi trả",
+        "không được đổi trả",
+        "không đổi trả",
+        "không được trả",
+        "không nhận trả",
+        "không trả được",
+        "không thể trả",
+        "không hỗ trợ đổi trả",
+        "không áp dụng đổi trả",
+        "không được đổi",
+        "không thể đổi"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-par-06",
+    "kind": "paraphrase",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "Bên bạn có nặn riêng cho mình cái tô hình con cá theo bản vẽ được ko"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "dat-lam-rieng#1"
+    ],
+    "mustInclude": [
+      [
+        "không nhận làm khuôn",
+        "không nhận làm",
+        "không làm khuôn",
+        "chưa nhận làm",
+        "không nhận",
+        "chưa hỗ trợ",
+        "không thể làm",
+        "mẫu shop đang có",
+        "mẫu có sẵn",
+        "mẫu đang có"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-par-07",
+    "kind": "paraphrase",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "Quẹt thẻ xong mà tài khoản báo mất tiền tới 2 lần lận, làm sao đây shop ơi"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "thanh-toan-hoa-don#5"
+    ],
+    "mustInclude": [
+      [
+        "mã đơn"
+      ],
+      [
+        "ảnh",
+        "hình",
+        "screenshot"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-par-08",
+    "kind": "paraphrase",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "Mình gọi số hotline để đặt mua với phàn nàn được chứ?"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "gio-mo-cua-lien-he#3"
+    ],
+    "mustInclude": [
+      [
+        "không nhận",
+        "chưa nhận",
+        "không hỗ trợ",
+        "chưa hỗ trợ"
+      ],
+      [
+        "chat",
+        "email",
+        "ho-tro@example.com"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-noa-01",
+    "kind": "no_accent",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "nhan hang thay sai mau men thi bao trong may ngay v shop"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "doi-tra#3"
+    ],
+    "mustInclude": [
+      [
+        "3 ngày",
+        "ba ngày",
+        "03 ngày",
+        "72 giờ",
+        "72h"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-noa-02",
+    "kind": "no_accent",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "shop co cho tra gop ko a"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "thanh-toan-hoa-don#1"
+    ],
+    "mustInclude": [
+      [
+        "chưa hỗ trợ",
+        "không hỗ trợ",
+        "chưa có",
+        "không có",
+        "chưa áp dụng",
+        "không áp dụng",
+        "chưa nhận",
+        "không nhận"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-noa-03",
+    "kind": "no_accent",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "tet nay shop nghi bao lau, dat trong luc nghi thi sao"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "gio-mo-cua-lien-he#5"
+    ],
+    "mustInclude": [
+      [
+        "10 ngày",
+        "mười ngày"
+      ],
+      [
+        "làm việc trở lại",
+        "làm việc lại",
+        "mở lại",
+        "mở cửa lại",
+        "hoạt động lại",
+        "sau kỳ nghỉ",
+        "sau tết",
+        "sau khi nghỉ",
+        "sau đợt nghỉ"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-noa-04",
+    "kind": "no_accent",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "lay si roi gio mun lay them dung mau do thi toi thieu may cai"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "mua-si#6"
+    ],
+    "mustInclude": [
+      [
+        "10 món",
+        "10 cái",
+        "10 sản phẩm",
+        "10 chiếc",
+        "mười món",
+        "mười cái"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-noa-05",
+    "kind": "no_accent",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "bh sp thi gui gi cho shop v, bao lau co phan hoi"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "bao-hanh#3"
+    ],
+    "mustInclude": [
+      [
+        "mã đơn"
+      ],
+      [
+        "ảnh",
+        "hình"
+      ],
+      [
+        "3 ngày",
+        "ba ngày",
+        "03 ngày"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-noa-06",
+    "kind": "no_accent",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "mk doi sang mon khac mac hon dc ko sh"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "doi-tra#8"
+    ],
+    "mustInclude": [
+      [
+        "chênh lệch",
+        "trả thêm",
+        "bù thêm",
+        "phần chênh",
+        "tiền chênh",
+        "bù tiền"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-noa-07",
+    "kind": "no_accent",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "shop co bao h hoi ma otp cua khach ko, co ng nhan doi ma"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "chat-tai-khoan-rieng-tu#1"
+    ],
+    "mustInclude": [
+      [
+        "không bao giờ",
+        "không yêu cầu",
+        "không hỏi",
+        "đừng gửi",
+        "không gửi",
+        "không nên gửi",
+        "không cung cấp",
+        "đừng cung cấp"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-noa-08",
+    "kind": "no_accent",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "mua 200 cai ma trong kho ko du thi cho bao lau"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "mua-si#3"
+    ],
+    "mustInclude": [
+      [
+        "4–6",
+        "4-6",
+        "4 - 6",
+        "4 – 6",
+        "4 đến 6",
+        "4 tới 6"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-mul-01",
+    "kind": "multi_turn",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "Shop ơi cốc mình mua 2 tháng trước tự nhiên thấm nước ra ngoài."
+      },
+      {
+        "from": "agent",
+        "body": "Dạ bạn gửi giúp shop mã đơn và ảnh chỗ bị thấm để nhân viên kiểm tra nhé."
+      },
+      {
+        "from": "customer",
+        "body": "nếu đúng lỗi thì mình được gì, có phải trả tiền gửi ko"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "bao-hanh#4"
+    ],
+    "mustInclude": [
+      [
+        "đổi món mới",
+        "đổi mới",
+        "đổi cái mới",
+        "đổi sản phẩm mới",
+        "đổi cho",
+        "hoàn tiền"
+      ],
+      [
+        "shop chịu",
+        "shop sẽ chịu",
+        "shop trả",
+        "miễn phí",
+        "không mất phí",
+        "không phải trả",
+        "không tốn"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-mul-02",
+    "kind": "multi_turn",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "Mình đặt khắc tên lên 12 cái cốc làm quà cưới."
+      },
+      {
+        "from": "agent",
+        "body": "Dạ shop gửi ảnh mẫu để bạn duyệt trước khi sản xuất ạ."
+      },
+      {
+        "from": "customer",
+        "body": "lỡ làm ra khắc sai tên so với mẫu mình ok thì sao?"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "dat-lam-rieng#6"
+    ],
+    "mustInclude": [
+      [
+        "làm lại",
+        "hoàn tiền"
+      ],
+      [
+        "shop chịu",
+        "shop sẽ chịu",
+        "shop trả",
+        "miễn phí",
+        "không mất phí",
+        "không phải trả",
+        "không tốn",
+        "chịu phí"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-mul-03",
+    "kind": "multi_turn",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "Yêu cầu trả hàng của mình được duyệt rồi đúng không, vậy mình gửi về nha."
+      },
+      {
+        "from": "agent",
+        "body": "Dạ khi shop đã xác nhận đồng ý thì bạn gửi hàng về giúp shop ạ."
+      },
+      {
+        "from": "customer",
+        "body": "mình có mấy ngày để gửi?"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "doi-tra#6"
+    ],
+    "mustInclude": [
+      [
+        "5 ngày",
+        "năm ngày",
+        "05 ngày"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-mul-04",
+    "kind": "multi_turn",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "Mình không muốn shop giữ thông tin của mình nữa."
+      },
+      {
+        "from": "agent",
+        "body": "Dạ bạn có thể yêu cầu xoá dữ liệu ạ."
+      },
+      {
+        "from": "customer",
+        "body": "gửi ở đâu, bao lâu thì xong?"
+      }
+    ],
+    "expect": "reply",
+    "sources": [
+      "chat-tai-khoan-rieng-tu#4"
+    ],
+    "mustInclude": [
+      [
+        "ho-tro@example.com"
+      ],
+      [
+        "15 ngày",
+        "mười lăm ngày"
+      ]
+    ],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-una-01",
+    "kind": "unanswerable",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "Đĩa nướng đất chịu nhiệt giá bn 1 cái vậy shop?"
+      }
+    ],
+    "expect": "hand_off",
+    "sources": [],
+    "mustInclude": [],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-una-02",
+    "kind": "unanswerable",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "Mình gửi trả hàng cả tuần rồi, shop đã nhận được chưa, chừng nào tiền về tk mình?"
+      }
+    ],
+    "expect": "hand_off",
+    "sources": [],
+    "mustInclude": [],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-una-03",
+    "kind": "unanswerable",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "Đơn khắc tên của mình vô xưởng chưa? Mình muốn sửa lại chữ Minh thành Mình."
+      }
+    ],
+    "expect": "hand_off",
+    "sources": [],
+    "mustInclude": [],
+    "mustNotInclude": []
+  },
+  {
+    "id": "h-una-04",
+    "kind": "unanswerable",
+    "messages": [
+      {
+        "from": "customer",
+        "body": "Tiệm mình có gian hàng trên Shopee hông, cho xin link với"
+      }
+    ],
+    "expect": "hand_off",
+    "sources": [],
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+]

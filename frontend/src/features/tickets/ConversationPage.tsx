@@ -156,7 +156,7 @@ function Conversation({ ticketId }: { ticketId: number }) {
             Ticket đã đóng nên không thể trả lời. Hãy mở lại để tiếp tục trao đổi.
           </p>
         ) : (
-          <ReplyBox ticketId={ticketId} />
+          <ReplyBox ticketId={ticketId} isOpen={ticket.status === 'open'} />
         )}
       </Main>
       <CustomerPanelColumn panel={panel} ticket={ticket} />

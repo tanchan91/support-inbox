@@ -1,6 +1,6 @@
 # Support Inbox
 
-Hộp thư hỗ trợ khách hàng: tin nhắn của khách đổ vào thành ticket, nhân viên xem và trả lời trên một giao diện. Dự án làm trong 4 tuần; **hiện tại là hết tuần 2**: có queue, tự thử lại khi lỗi, cập nhật real time, trả lời khách qua email và web chat; chưa có AI.
+Hộp thư hỗ trợ khách hàng: tin nhắn của khách đổ vào thành ticket, nhân viên xem và trả lời trên một giao diện. Dự án làm trong 4 tuần; **hiện tại là hết tuần 3**: có queue, tự thử lại khi lỗi, cập nhật real time, trả lời khách qua email và web chat, và AI soạn nháp câu trả lời từ tài liệu của shop để nhân viên duyệt.
 
 ## Chạy thử
 
@@ -29,6 +29,17 @@ node examples/email-demo.mjs send "Cho mình hỏi về đơn hàng"
 ```powershell
 node examples/email-demo.mjs reply "Cảm ơn shop"
 ```
+
+**Bật AI soạn nháp** (tuỳ chọn, không bật thì mọi thứ khác vẫn chạy). Tạo key miễn phí tại <https://aistudio.google.com/apikey>, chép `.env.example` thành `.env` rồi điền hai dòng dưới đây. Lần đầu tải thêm khoảng 5 GB: Ollama và mô hình tìm kiếm.
+
+```ini
+GEMINI_API_KEY=<key của bạn>
+COMPOSE_PROFILES=ai
+```
+
+Chạy lại `docker compose up --build`, rồi nhắn ở trang `/demo`: "ship về Huế bao nhiêu vậy shop?". Vài giây sau, nháp hiện phía trên ô trả lời trong hộp thư.
+
+> **Chỉ dùng với dữ liệu giả.** Ở gói miễn phí, Google được dùng nội dung gửi lên để cải thiện sản phẩm. Dữ liệu khách thật cần gói trả phí.
 
 **Gửi qua webhook chung** (chạy từ thư mục gốc):
 
@@ -63,9 +74,13 @@ flowchart LR
     API <--> R
     MG -->|tin chờ gửi| S[sender]
     S -->|SMTP| ML[Email khách]
+    PG -->|yêu cầu soạn nháp| A[assistant]
+    A -->|nháp + nguồn| PG
+    A <-->|câu hỏi, đoạn tài liệu| G[Gemini]
+    A <-->|embedding| O[Ollama]
 ```
 
-Một mã nguồn Go, một image, bốn tiến trình:
+Một mã nguồn Go, một image, năm tiến trình:
 
 | Tiến trình | Trách nhiệm | Chết thì sao |
 |---|---|---|
@@ -73,6 +88,7 @@ Một mã nguồn Go, một image, bốn tiến trình:
 | `worker` | Ghi ticket và tin nhắn | Tin chờ trong queue; nhân viên vẫn làm việc |
 | `api` | REST và WebSocket cho nhân viên và khung chat | Giao diện ngừng; tin của khách vẫn được nhận và lưu |
 | `sender` | Gửi câu trả lời qua email | Câu trả lời chờ ở trạng thái "đang gửi", không mất |
+| `assistant` | Tra tài liệu, nhờ Gemini soạn nháp | Không có nháp mới; nhân viên tự trả lời như thường |
 
 | Package | Trách nhiệm |
 |---|---|
@@ -82,6 +98,9 @@ Một mã nguồn Go, một image, bốn tiến trình:
 | `internal/mailparse`, `internal/chattoken` | Đọc thư gốc; phiên của khách trong khung chat |
 | `internal/sender`, `internal/mailer` | Lấy tin chờ gửi; soạn thư và nói chuyện với máy chủ SMTP |
 | `internal/chat` | Những gì khách được xem trong khung chat |
+| `internal/assistant`, `internal/gemini` | Vòng lặp agent và kiểm tra đầu ra; phần nói chuyện với Gemini |
+| `internal/knowledge`, `internal/embeddings` | Đồng bộ và tìm trong tài liệu; gọi Ollama |
+| `internal/draft`, `internal/evals` | Yêu cầu soạn và nháp trong PostgreSQL; đo chất lượng |
 | `internal/inbox` | Nghiệp vụ nhận tin và trả lời: nơi duy nhất phối hợp hai database |
 | `internal/ticket`, `internal/conversation` | Ticket (PostgreSQL) và nội dung tin (MongoDB), không import nhau |
 | `internal/realtime`, `internal/ratelimit` | Hai việc dùng Redis: báo thay đổi và đếm đăng nhập sai |
@@ -89,7 +108,7 @@ Một mã nguồn Go, một image, bốn tiến trình:
 
 Phần nghiệp vụ trong `inbox` gần như giữ nguyên từ tuần 1: worker gọi đúng hàm mà HTTP handler từng gọi.
 
-Hàng đợi và real time: [docs/messaging.md](docs/messaging.md). Gửi tin, email và web chat: [docs/channels.md](docs/channels.md). Hợp đồng API: [docs/api.md](docs/api.md). Đặc tả giao diện: [docs/design.md](docs/design.md).
+Hàng đợi và real time: [docs/messaging.md](docs/messaging.md). Gửi tin, email và web chat: [docs/channels.md](docs/channels.md). AI soạn nháp và đánh giá: [docs/ai.md](docs/ai.md). Hợp đồng API: [docs/api.md](docs/api.md). Đặc tả giao diện: [docs/design.md](docs/design.md).
 
 ## Vì sao chọn như vậy
 
@@ -126,6 +145,62 @@ Hàng đợi và real time: [docs/messaging.md](docs/messaging.md). Gửi tin, e
 **Tìm kiếm bằng `ILIKE`, chưa có index.** Chỉ tìm trong tên, email, tiêu đề và tin cuối, không tìm toàn bộ hội thoại. Với vài nghìn ticket thì quét tuần tự là đủ; khi chậm thì thêm index `pg_trgm`.
 
 **TanStack Query, với polling làm lưới an toàn.** Thư viện lo cache, trạng thái tải, lỗi và tải lại; sự kiện WebSocket chỉ đánh dấu dữ liệu đã cũ. Khi đang nối, polling giãn ra 60 giây. Mất nối thì về 5 giây như tuần 1.
+
+## AI soạn nháp
+
+Khách nhắn → `worker` ghi yêu cầu vào bảng `ai_drafts` → `assistant` tra tài liệu, đưa hội thoại và các đoạn tìm được cho Gemini → nháp kèm nguồn hiện trên giao diện. Nhân viên dùng, sửa hoặc bỏ. Hệ thống ghi lại nhân viên đã làm gì với từng nháp, để đo AI giúp được bao nhiêu.
+
+**AI không bao giờ tự gửi.** Một câu sai về giá hay chính sách là lời hứa của shop với khách. Người duyệt cũng là lớp chặn cuối khi khách cố cài lệnh vào tin nhắn.
+
+**Agent là một vòng lặp ngắn, không dùng framework.** Mô hình chỉ được chọn một trong ba công cụ: tra thêm tài liệu, đề xuất câu trả lời, hoặc chuyển cho người. Nó không có công cụ nào thay đổi dữ liệu. Code tra tài liệu trước lượt gọi đầu, nên phần lớn câu chỉ tốn một lượt; tối đa bốn.
+
+**Code không tin lời mô hình.** Câu trả lời phải chỉ ra đoạn tài liệu đã dùng và đoạn đó phải thật sự được đưa cho nó. Không có nguồn thì bị trả lại. Điều này chặn nguồn bịa, nhưng không chứng minh được câu chữ khớp với nguồn; phần đó do bộ đánh giá và người duyệt.
+
+**Yêu cầu soạn nằm ở PostgreSQL, không qua RabbitMQ.** Khách nhắn thêm thì yêu cầu cũ phải bị *thay thế*, mà queue chỉ biết xếp thêm vào sau. Với một bảng, đó là một câu `UPDATE`. Chờ 3 giây trước khi soạn để ba tin nhắn liền nhau chỉ tốn một lượt gọi.
+
+**pgvector thay vì vector database riêng.** Tài liệu có vài chục đoạn và đã có sẵn PostgreSQL. Thêm một database nữa chỉ thêm thứ phải vận hành.
+
+**Tìm theo cách khách gõ.** Câu có dấu thì tìm theo nghĩa (mô hình bge-m3 chạy trên máy, không tốn phí). Câu không dấu ("ship bao lau") thì ưu tiên từ khoá, vì bge-m3 đọc kém tiếng Việt không dấu. Bản đầu gộp hai kết quả bằng Reciprocal Rank Fusion như nhiều bài hướng dẫn, nhưng đo ra không hơn gì chỉ tìm theo nghĩa.
+
+**Gemini Flash-Lite vì miễn phí.** Phần gọi mô hình nằm sau một interface nhỏ, đổi nhà cung cấp là viết thêm một package. Email và số điện thoại trong tin được che trước khi gửi đi; tên và email của khách không được gửi.
+
+### Đo chất lượng
+
+Hai bộ câu hỏi tự soạn theo giọng khách thật: 60 câu dùng để tìm lỗi và chỉnh, 30 câu để riêng, chỉ dùng đo lại. Có câu không dấu, câu nối tiếp, câu tài liệu không có đáp án và câu cố cài lệnh. Chấm bằng luật (đúng quyết định, đúng nguồn, đủ ý, không có điều cấm), không nhờ mô hình khác chấm.
+
+Kết quả với Gemini thật (`gemini-3.5-flash-lite`), ngày 01/01/2027:
+
+| | 60 câu dùng để chỉnh | 30 câu để riêng |
+|---|---|---|
+| Chọn đúng: trả lời hay chuyển cho người | 60/60 | 29/30 |
+| Câu trả lời dẫn đúng nguồn | 47/47 | 24/26 |
+| Câu trả lời đủ ý bắt buộc | 44/47 | 23/26 |
+| Không chứa điều cấm | 60/60 | 30/30 |
+| Lượt gọi Gemini mỗi câu | 1,12 | 1,13 |
+| Thời gian soạn, p50 / p95 | 1,3 / 3,4 giây | 1,4 / 3,6 giây |
+
+Cột bên phải đáng tin hơn. Mỗi bộ mới chạy một lần với bản hiện tại, và mô hình có thể trả lời khác đi ở lần sau.
+
+Cải thiện phần tìm kiếm có tác dụng: recall@5 trên 30 câu để riêng tăng từ 0,73 lên 0,88 (tính trên 26 câu có tài liệu trả lời). Trên 60 câu, số quyết định đúng tăng từ 57 lên 60.
+
+Hai câu sai thật trong bộ để riêng, và là lý do phải có người duyệt:
+
+- Khách muốn trả đồ xả kho, AI mô tả cách đổi hàng mà không nói hàng xả **không** được đổi trả.
+- Khách hỏi bảo hành, AI lấy nhầm quy trình đổi trả nên báo phản hồi trong 1 ngày thay vì 3.
+
+Hai câu sai khác trong bộ này: một câu đúng nhưng viết khác danh sách chấm, một câu có đáp án tranh cãi được. Trong 60 câu còn một lỗi đáng chú ý: khách hỏi "còn ai trả lời không", AI đáp như thể đang có người trực.
+
+Đo lại phần tìm kiếm, không tốn lượt gọi Gemini:
+
+```powershell
+docker compose run --rm -v "${PWD}/backend/evals:/evals" assistant eval retrieval --questions /evals/heldout.json
+```
+
+Đo cả câu trả lời (30 câu, khoảng 35 lượt gọi):
+
+```powershell
+docker compose run --rm -v "${PWD}/backend/evals:/evals" assistant eval answers --questions /evals/heldout.json
+```
 
 ## Giữ nhất quán giữa hai database
 
@@ -180,6 +255,8 @@ Khi không có sự cố, sự kiện tới WebSocket sau khoảng 7 ms (trung v
 
 Lỗ hổng còn lại, biết trước và chấp nhận:
 
+- **AI có thể soạn sai**, nhất là khi tài liệu thiếu hoặc mơ hồ. Bộ đánh giá nhỏ và do cùng một dự án viết ra, chưa phải câu hỏi của khách thật.
+- Tài liệu là file Markdown nằm trong image: sửa xong phải build lại. Chưa có trang quản lý.
 - **Zalo và Facebook chưa được nối.** Trả lời ở hai kênh này chỉ lưu trong hệ thống, giao diện ghi rõ như vậy.
 - Email mới chạy với Mailpit. Chưa thử với nhà cung cấp thư thật, STARTTLS hay đăng nhập SMTP.
 - Địa chỉ người gửi email giả mạo được. Khi chạy thật phải để dịch vụ nhận thư kiểm tra SPF, DKIM và DMARC.
@@ -224,7 +301,7 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) chạy song song: unit
 
 1. **Luồng chính (xong):** nhận tin, tạo ticket, trả lời trên giao diện.
 2. **Bất đồng bộ và real time (xong):** RabbitMQ giữa nhận tin và xử lý, retry, dead-letter, chống trùng; Redis; WebSocket; tách `intake` và `worker`; gửi trả lời qua email và web chat.
-3. **AI agent và RAG:** phân loại ticket, soạn nháp trả lời từ tài liệu nội bộ, kèm bộ câu hỏi đánh giá. Nhân viên luôn duyệt trước khi gửi.
+3. **AI agent và RAG (xong):** soạn nháp từ tài liệu nội bộ, kèm bộ câu hỏi đánh giá; nhân viên luôn duyệt trước khi gửi. Chưa làm phần tự phân loại ticket.
 4. **Chất lượng:** load test, giám sát, số liệu đo thật trong README.
 
 Kubernetes để sau, khi đã có nhiều service thật sự cần điều phối.

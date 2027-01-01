@@ -11,7 +11,8 @@ x-backend: &backend
 
 services:
   postgres:
-    image: postgres:18-alpine
+    # postgres:18-alpine plus pgvector, built locally.
+    build: ./infra/postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: support_inbox
@@ -213,6 +214,63 @@ services:
       retries: 10
       start_period: 10s
 
+  # Drafts replies for staff with Gemini. The inbox works without it, just with no drafts.
+  assistant:
+    <<: *backend
+    entrypoint: ["/assistant"]
+    # Ollama is not listed: it is optional, and search uses keywords alone without it.
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      HTTP_ADDR: ":8080"
+      DATABASE_URL: "${DATABASE_URL:-postgres://support:local-only-postgres-password@postgres:5432/support_inbox?sslmode=disable}"
+      MONGO_URI: "${MONGO_URI:-mongodb://mongo:27017}"
+      MONGO_DATABASE: "${MONGO_DATABASE:-support_inbox}"
+      REDIS_URL: "${REDIS_URL:-redis://redis:6379/0}"
+      # Only this service gets the key.
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      GEMINI_MODEL: "${GEMINI_MODEL:-gemini-3.5-flash-lite}"
+      AI_RPM: "${AI_RPM:-10}"
+      EMBEDDINGS_URL: "${EMBEDDINGS_URL:-http://ollama:11434}"
+      EMBEDDINGS_MODEL: "${EMBEDDINGS_MODEL:-bge-m3}"
+    # A draft in progress may take a while; an unfinished one is taken again later.
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "/assistant", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  # Runs the embedding model. Behind a profile because it downloads several GB.
+  ollama:
+    profiles: ["ai"]
+    image: ollama/ollama:0.40.26
+    restart: unless-stopped
+    environment:
+      EMBEDDINGS_MODEL: "${EMBEDDINGS_MODEL:-bge-m3}"
+    # Start the server, then download the model unless the volume already has it.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        ollama serve & pid=$$!
+        trap 'kill $$pid; exit 0' TERM INT
+        until ollama show "$$EMBEDDINGS_MODEL" >/dev/null 2>&1 || ollama pull "$$EMBEDDINGS_MODEL"; do
+          sleep 5
+        done
+        wait $$pid
+    # No published port: only assistant calls it, over the compose network.
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama show \"$$EMBEDDINGS_MODEL\" >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      # The first start downloads the model.
+      start_period: 10m
+
   web:
     build: ./frontend
     restart: unless-stopped
@@ -234,3 +292,4 @@ volumes:
   postgres-data:
   mongo-data:
   rabbitmq-data:
+  ollama:

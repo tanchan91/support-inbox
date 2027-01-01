@@ -32,6 +32,7 @@ import (
 	"support-inbox/backend/internal/chat"
 	"support-inbox/backend/internal/conversation"
 	"support-inbox/backend/internal/database"
+	"support-inbox/backend/internal/draft"
 	"support-inbox/backend/internal/inbound"
 	"support-inbox/backend/internal/inbox"
 	"support-inbox/backend/internal/realtime"
@@ -190,7 +191,7 @@ func newApp(t *testing.T, opts options) *app {
 		name: name, url: srv.URL, client: &http.Client{Jar: jar, Timeout: 20 * time.Second}, pool: pool, rdb: rdb, hub: hub,
 		mongo: mongoDB, channel: channel,
 		inbox: inbox.NewService(ticket.NewRepo(pool), conversation.NewRepo(mongoDB),
-			realtime.NewPublisher(rdb, channel, logger), opts.now),
+			draft.NewRepo(pool), realtime.NewPublisher(rdb, channel, logger), opts.now),
 	}
 }
 

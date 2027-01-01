@@ -17,6 +17,7 @@ import (
 	"support-inbox/backend/internal/chat"
 	"support-inbox/backend/internal/chattoken"
 	"support-inbox/backend/internal/conversation"
+	"support-inbox/backend/internal/draft"
 	"support-inbox/backend/internal/httpx"
 	"support-inbox/backend/internal/inbox"
 	"support-inbox/backend/internal/ratelimit"
@@ -57,7 +58,9 @@ func New(d Deps) (http.Handler, error) {
 	tickets := ticket.NewRepo(d.Postgres)
 	ticketHandler := ticket.NewHandler(ticket.NewService(tickets, notifier))
 	messages := conversation.NewRepo(d.Mongo)
-	inboxHandler := inbox.NewHandler(inbox.NewService(tickets, messages, notifier, d.Now))
+	drafts := draft.NewRepo(d.Postgres)
+	inboxHandler := inbox.NewHandler(inbox.NewService(tickets, messages, drafts, notifier, d.Now))
+	draftHandler := draft.NewHandler(draft.NewService(drafts, tickets, messages, notifier))
 	chatHandler := chat.NewHandler(chattoken.New(d.ChatSecret, d.Now), tickets, messages, d.ChatHub)
 
 	user := authHandler.RequireUser
@@ -80,6 +83,10 @@ func New(d Deps) (http.Handler, error) {
 	mux.HandleFunc("POST /api/tickets/{id}/messages", user(inboxHandler.Reply))
 
 	mux.HandleFunc("POST /api/tickets/{id}/messages/{messageId}/retry", user(inboxHandler.Retry))
+
+	mux.HandleFunc("GET /api/tickets/{id}/draft", user(draftHandler.Get))
+	mux.HandleFunc("POST /api/tickets/{id}/draft", user(draftHandler.Regenerate))
+	mux.HandleFunc("DELETE /api/tickets/{id}/draft", user(draftHandler.Dismiss))
 
 	mux.HandleFunc("GET /api/ws", user(realtime.Handler(d.Hub)))
 

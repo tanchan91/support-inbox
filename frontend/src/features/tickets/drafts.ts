@@ -1,9 +1,15 @@
 import { createContext, useContext } from 'react'
+import type { DraftSource } from '@/api/types'
+
+export type SendAttempt = { clientMessageId: string; body: string; draftId?: number }
 
 export type Draft = {
   body: string
+  // The AI draft this text started from. Its sources are copied here so they stay readable
+  // even after the server replaces that draft with a newer one.
+  aiDraft?: { id: number; sources: DraftSource[] }
   // The last send that did not succeed: sending the same content again reuses the old id.
-  attempt?: { clientMessageId: string; body: string }
+  attempt?: SendAttempt
 }
 
 export type Drafts = {

@@ -123,7 +123,25 @@ type fakeNotifier struct{ ids []int64 }
 
 func (f *fakeNotifier) TicketChanged(_ context.Context, id int64) { f.ids = append(f.ids, id) }
 
+// fakeDrafts records the calls, as "ticket@time" for requests.
+type fakeDrafts struct {
+	requests []string
+	replies  []string
+	fail     error
+}
+
+func (f *fakeDrafts) Request(_ context.Context, id int64, at time.Time) error {
+	f.requests = append(f.requests, strconv.FormatInt(id, 10)+"@"+at.Format(time.RFC3339Nano))
+	return f.fail
+}
+
+func (f *fakeDrafts) RecordReply(_ context.Context, id, draftID int64, body string) error {
+	f.replies = append(f.replies, strconv.FormatInt(id, 10)+":"+strconv.FormatInt(draftID, 10)+":"+body)
+	return f.fail
+}
+
 type fixture struct {
+	drafts   *fakeDrafts
 	notifier *fakeNotifier
 	tickets  *fakeTickets
 	messages *fakeMessages
@@ -136,9 +154,10 @@ func newFixture() *fixture {
 		tickets:  &fakeTickets{},
 		messages: &fakeMessages{},
 		notifier: &fakeNotifier{},
+		drafts:   &fakeDrafts{},
 		clock:    time.Date(2027, 1, 1, 9, 0, 0, 123456789, time.UTC),
 	}
-	f.service = NewService(f.tickets, f.messages, f.notifier, func() time.Time { return f.clock })
+	f.service = NewService(f.tickets, f.messages, f.drafts, f.notifier, func() time.Time { return f.clock })
 	return f
 }
 
@@ -366,7 +385,7 @@ func TestNotifyFailureDoesNotFailWrite(t *testing.T) {
 	defer rdb.Close()
 	f := newFixture()
 	f.receive(t, "m1")
-	f.service = NewService(f.tickets, f.messages,
+	f.service = NewService(f.tickets, f.messages, f.drafts,
 		realtime.NewPublisher(rdb, "test", slog.New(slog.DiscardHandler)), time.Now)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -377,5 +396,49 @@ func TestNotifyFailureDoesNotFailWrite(t *testing.T) {
 	}
 	if took := time.Since(start); took > 500*time.Millisecond {
 		t.Fatalf("reply took %v", took)
+	}
+}
+
+func TestInboundRequestsDraft(t *testing.T) {
+	f := newFixture()
+	in := inbound.Message{ExternalID: "m1", Channel: "web", CustomerEmail: "a@example.com", CustomerName: "A", Body: "hỏi"}
+	first := time.Date(2027, 1, 1, 8, 0, 0, 0, time.UTC)
+	f.drafts.fail = errors.New("database down")
+
+	// The message is stored even though the request fails, and the error is returned so
+	// that the worker retries.
+	if _, err := f.service.ReceiveInbound(context.Background(), in, first); err == nil {
+		t.Fatal("no error")
+	}
+	if len(f.messages.rows) != 1 || len(f.notifier.ids) != 1 {
+		t.Fatalf("stored %d, notified %d", len(f.messages.rows), len(f.notifier.ids))
+	}
+
+	// The retry is a duplicate and asks again, with the time of the stored message.
+	f.drafts.fail = nil
+	got, err := f.service.ReceiveInbound(context.Background(), in, first.Add(time.Minute))
+	if err != nil || !got.Duplicate {
+		t.Fatalf("%+v %v", got, err)
+	}
+	want := []string{"1@2027-01-01T08:00:00Z", "1@2027-01-01T08:00:00Z"}
+	if !slices.Equal(f.drafts.requests, want) {
+		t.Fatalf("requests %v", f.drafts.requests)
+	}
+}
+
+func TestReplyRecordsDraftOutcome(t *testing.T) {
+	f := newFixture()
+	in := inbound.Message{ExternalID: "m1", Channel: "web", CustomerEmail: "a@example.com", CustomerName: "A", Body: "hỏi"}
+	if _, err := f.service.ReceiveInbound(context.Background(), in, f.clock); err != nil {
+		t.Fatal(err)
+	}
+	// A failure to record must not fail the reply.
+	f.drafts.fail = errors.New("database down")
+	reply := ReplyInput{ClientMessageID: "11111111-1111-1111-1111-111111111111", Body: "đáp", DraftID: 7}
+	if _, created, err := f.service.Reply(context.Background(), 1, Author{ID: 1, Name: "B"}, reply); err != nil || !created {
+		t.Fatalf("%v %v", created, err)
+	}
+	if !slices.Equal(f.drafts.replies, []string{"1:7:đáp"}) {
+		t.Fatalf("replies %v", f.drafts.replies)
 	}
 }

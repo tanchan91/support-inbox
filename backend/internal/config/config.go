@@ -53,6 +53,28 @@ type Worker struct {
 	Concurrency   int
 }
 
+// Assistant writes the AI drafts. Without a Gemini key it runs with AI turned off.
+type Assistant struct {
+	HTTPAddr      string
+	DatabaseURL   string
+	MongoURI      string
+	MongoDatabase string
+	RedisURL      string
+	AI            AI
+	Embeddings    Embeddings
+}
+
+type AI struct {
+	GeminiAPIKey string
+	GeminiModel  string
+	RPM          int // model calls per minute
+}
+
+type Embeddings struct {
+	URL   string
+	Model string
+}
+
 type Migrate struct {
 	DatabaseURL       string
 	MongoURI          string
@@ -151,6 +173,27 @@ func LoadSender(getenv func(string) string) (Sender, error) {
 	return c, errors.Join(l.errs...)
 }
 
+func LoadAssistant(getenv func(string) string) (Assistant, error) {
+	l := loader{getenv: getenv}
+	c := Assistant{
+		HTTPAddr:      HTTPAddr(getenv),
+		DatabaseURL:   l.required("DATABASE_URL"),
+		MongoURI:      l.required("MONGO_URI"),
+		MongoDatabase: l.mongoDatabase(),
+		RedisURL:      l.required("REDIS_URL"),
+		AI:            l.ai(),
+		Embeddings:    l.embeddings(),
+	}
+	return c, errors.Join(l.errs...)
+}
+
+// LoadEval is for the eval commands, which need only the documents and the models.
+func LoadEval(getenv func(string) string) (databaseURL string, ai AI, embeddings Embeddings, err error) {
+	l := loader{getenv: getenv}
+	databaseURL, ai, embeddings = l.required("DATABASE_URL"), l.ai(), l.embeddings()
+	return databaseURL, ai, embeddings, errors.Join(l.errs...)
+}
+
 // LoadReplay is for the replay-dead command, which only talks to RabbitMQ.
 func LoadReplay(getenv func(string) string) (rabbitMQURL string, err error) {
 	l := loader{getenv: getenv}
@@ -201,6 +244,29 @@ func (l *loader) mailFrom() mail.Address {
 		return mail.Address{}
 	}
 	return *address
+}
+
+func (l *loader) ai() AI {
+	c := AI{
+		GeminiAPIKey: l.getenv("GEMINI_API_KEY"),
+		GeminiModel:  orDefault(l.getenv("GEMINI_MODEL"), "gemini-3.5-flash-lite"),
+		RPM:          10,
+	}
+	if v := l.getenv("AI_RPM"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			l.errs = append(l.errs, errors.New("AI_RPM must be a positive number"))
+		}
+		c.RPM = n
+	}
+	return c
+}
+
+func (l *loader) embeddings() Embeddings {
+	return Embeddings{
+		URL:   orDefault(l.getenv("EMBEDDINGS_URL"), "http://ollama:11434"),
+		Model: orDefault(l.getenv("EMBEDDINGS_MODEL"), "bge-m3"),
+	}
 }
 
 func (l *loader) boolean(name string) bool {

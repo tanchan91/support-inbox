@@ -17,7 +17,7 @@ export function createTicketInvalidator(queryClient: QueryClient) {
       predicate: ({ queryKey: [scope, id] }: { queryKey: QueryKey }) =>
         scope === 'tickets' ||
         scope === 'counts' ||
-        ((scope === 'ticket' || scope === 'messages') && (all || ids.has(id as number))),
+        ((scope === 'ticket' || scope === 'messages' || scope === 'ai-draft') && (all || ids.has(id as number))),
     }
     // invalidateQueries only cancels an in-flight request when the query already has data. On the
     // first load it reuses the old request (which may be stale), so cancel first.

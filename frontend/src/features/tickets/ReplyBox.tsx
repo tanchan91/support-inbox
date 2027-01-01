@@ -6,10 +6,11 @@ import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { useShortcuts } from '@/hooks/useShortcuts'
 import { MOD_KEY } from '@/lib/platform'
+import { AiDraftPanel, UsedAiDraft } from './AiDraftPanel'
 import { useDrafts } from './drafts'
 import { useSendMessage } from './queries'
 
-export function ReplyBox({ ticketId }: { ticketId: number }) {
+export function ReplyBox({ ticketId, isOpen }: { ticketId: number; isOpen: boolean }) {
   const { drafts, saveDraft } = useDrafts()
   const { send, error, isSending, isBusy } = useSendMessage(ticketId)
   const draft = drafts[ticketId] ?? { body: '' }
@@ -21,11 +22,10 @@ export function ReplyBox({ ticketId }: { ticketId: number }) {
   function submit() {
     if (!canSend || isBusy()) return
     // randomUUID is only available in a secure context (HTTPS or localhost).
-    const attempt =
-      draft.attempt?.body === draft.body
-        ? draft.attempt
-        : { clientMessageId: crypto.randomUUID(), body: draft.body }
-    saveDraft(ticketId, { body: draft.body, attempt })
+    const clientMessageId =
+      draft.attempt?.body === draft.body ? draft.attempt.clientMessageId : crypto.randomUUID()
+    const attempt = { clientMessageId, body: draft.body, draftId: draft.aiDraft?.id }
+    saveDraft(ticketId, { ...draft, attempt })
     send(attempt)
   }
 
@@ -46,6 +46,19 @@ export function ReplyBox({ ticketId }: { ticketId: number }) {
     <form onSubmit={handleSubmit} className="shrink-0 overflow-hidden border-t bg-background px-2 py-3 [scrollbar-gutter:stable_both-edges] md:px-4">
       {/* Same 760px column and same margins as the message area above. */}
       <div className="mx-auto max-w-[760px]">
+        <AiDraftPanel
+          ticketId={ticketId}
+          isOpen={isOpen}
+          replyBody={draft.body}
+          usedDraftId={draft.aiDraft?.id}
+          isSending={isSending}
+          onUse={({ id, body, sources }) => {
+            saveDraft(ticketId, { ...draft, body, aiDraft: { id, sources } })
+            inputRef.current?.focus()
+          }}
+          onFocusLost={() => inputRef.current?.focus()}
+        />
+        {draft.aiDraft && <UsedAiDraft key={draft.aiDraft.id} sources={draft.aiDraft.sources} />}
         {error && <ErrorNotice className="mb-2" error={error} onRetry={canSend ? submit : undefined} />}
         <div className="rounded-lg border border-control focus-within:outline-2 focus-within:outline-primary">
           <TextareaAutosize
@@ -57,7 +70,11 @@ export function ReplyBox({ ticketId }: { ticketId: number }) {
             className="block max-h-[calc(40dvh-4rem)] w-full resize-none bg-transparent px-3 pt-2 outline-none placeholder:text-muted-foreground max-md:text-base"
             value={draft.body}
             readOnly={isSending}
-            onChange={(event) => saveDraft(ticketId, { ...draft, body: event.target.value })}
+            onChange={(event) => {
+              const body = event.target.value
+              // An emptied box no longer holds anything of the AI draft.
+              saveDraft(ticketId, { ...draft, body, aiDraft: body.trim() ? draft.aiDraft : undefined })
+            }}
             onKeyDown={handleKeyDown}
           />
           <div className="flex items-center justify-end gap-3 p-2">

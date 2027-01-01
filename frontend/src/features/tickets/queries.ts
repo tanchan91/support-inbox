@@ -8,9 +8,9 @@ import {
 } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api, ApiError } from '@/api/client'
-import type { Delivery, Message, TicketStatus } from '@/api/types'
+import type { AiDraft, Delivery, Message, TicketStatus } from '@/api/types'
 import { usePollInterval } from '@/features/realtime/polling'
-import { useDrafts } from './drafts'
+import { useDrafts, type SendAttempt } from './drafts'
 
 export function useTicketList(status: TicketStatus | undefined, q: string) {
   const pollInterval = usePollInterval()
@@ -71,6 +71,63 @@ export function useMessages(id: number) {
   })
 }
 
+const aiDraftKey = (ticketId: number) => ['ai-draft', ticketId]
+
+export function useAiDraft(ticketId: number, isOpen: boolean) {
+  const pollInterval = usePollInterval()
+  const query = useQuery({
+    queryKey: aiDraftKey(ticketId),
+    queryFn: async () => (await api.getAiDraft(ticketId)).draft,
+    enabled: isOpen,
+    refetchInterval: pollInterval,
+  })
+  // A disabled query still returns what it cached while the ticket was open.
+  return isOpen ? (query.data ?? null) : null
+}
+
+export type AiDraftAction = { action: 'regenerate' | 'dismiss'; draftId: number }
+
+export function useAiDraftAction(ticketId: number) {
+  const queryClient = useQueryClient()
+  const mutationKey = ['ai-draft-action', ticketId]
+  const queryKey = aiDraftKey(ticketId)
+
+  const mutation = useMutation({
+    mutationKey,
+    mutationFn: async ({ action, draftId }: AiDraftAction) => {
+      if (action === 'regenerate') return (await api.requestAiDraft(ticketId)).draft
+      await api.dismissAiDraft(ticketId, draftId)
+      return null
+    },
+    onSuccess: async (result, { draftId }) => {
+      // A GET sent before this request would bring the old draft back.
+      await queryClient.cancelQueries({ queryKey })
+      // Never replace a draft that is newer than the one this answer is about.
+      queryClient.setQueryData<AiDraft | null>(queryKey, (old) =>
+        old && old.id > (result?.id ?? draftId) ? old : result,
+      )
+    },
+    onError: (error) => {
+      // The ticket changed under us: reloading it is the whole answer.
+      if (isNotOpen(error)) refreshTicket(queryClient, ticketId)
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey }),
+  })
+
+  const isRunning = useIsMutating({ mutationKey }) > 0
+
+  function run(action: AiDraftAction, onDone?: () => void) {
+    // Read from the cache so two clicks before a re-render send one request.
+    if (queryClient.isMutating({ mutationKey }) > 0) return
+    mutation.mutate(action, { onSuccess: onDone })
+  }
+
+  const error = mutation.error && !isNotOpen(mutation.error) ? mutation.error : null
+  return { run, running: isRunning ? (mutation.variables?.action ?? 'regenerate') : null, error, last: mutation.variables }
+}
+
+const isNotOpen = (error: Error) => error instanceof ApiError && error.code === 'ticket_not_open'
+
 export function useSetStatus(id: number) {
   const queryClient = useQueryClient()
   const mutation = useMutation({
@@ -106,6 +163,7 @@ const REPLY_TOASTS: Record<Delivery['status'], string> = {
 function refreshTicket(queryClient: QueryClient, ticketId: number) {
   queryClient.invalidateQueries({ queryKey: ['messages', ticketId] })
   queryClient.invalidateQueries({ queryKey: ['ticket', ticketId] })
+  queryClient.invalidateQueries({ queryKey: aiDraftKey(ticketId) })
   queryClient.invalidateQueries({ queryKey: ['tickets'] })
   queryClient.invalidateQueries({ queryKey: ['counts'] })
 }
@@ -139,11 +197,13 @@ export function useSendMessage(ticketId: number) {
 
   const mutation = useMutation({
     mutationKey,
-    mutationFn: ({ clientMessageId, body }: { clientMessageId: string; body: string }) =>
-      api.sendMessage(ticketId, clientMessageId, body),
+    mutationFn: ({ clientMessageId, body, draftId }: SendAttempt) =>
+      api.sendMessage(ticketId, clientMessageId, body, draftId),
     // Callbacks declared here still run even if the user has moved on to another ticket.
     onSuccess: ({ message }, { clientMessageId }) => {
       clearSentDraft(ticketId, clientMessageId)
+      // A reply settles the current AI draft; do not show it again while the reload is on its way.
+      queryClient.setQueryData(aiDraftKey(ticketId), null)
       if (message.delivery) toast(REPLY_TOASTS[message.delivery.status])
       queryClient.setQueryData<Message[]>(['messages', ticketId], (old) =>
         old && !old.some((item) => item.id === message.id) ? [...old, message] : old,

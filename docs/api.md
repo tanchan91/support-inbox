@@ -22,6 +22,7 @@ Backend và frontend đều bám theo file này. Muốn đổi API thì sửa �
 | 404 | `not_found` | Không có ticket |
 | 409 | `ticket_closed` | Trả lời ticket đã đóng |
 | 409 | `open_ticket_exists` | Mở lại ticket khi khách đã có ticket khác chưa đóng trên cùng kênh |
+| 409 | `ticket_not_open` | Yêu cầu soạn nháp cho ticket không ở trạng thái `open` |
 | 409 | `not_retryable` | Gửi lại một tin không ở trạng thái gửi lỗi |
 | 413 | `payload_too_large` | Body quá 64 KiB |
 | 429 | `too_many_attempts` | Đăng nhập sai quá nhiều lần; kèm header `Retry-After` (giây) |
@@ -130,6 +131,9 @@ Body `{ "clientMessageId": "<uuid>", "body": "..." }` → `201 { "message": Mess
 
 ### `POST /api/tickets/{id}/messages/{messageId}/retry`
 Gửi lại tin `failed`, xem [channels.md](channels.md).
+
+### Nháp của AI
+`GET|POST|DELETE /api/tickets/{id}/draft`, và trường `draftId` tuỳ chọn khi trả lời: xem [ai.md](ai.md).
 
 ### Email vào và web chat
 `POST /api/inbound/email`, `POST|DELETE /api/inbound/chat/session`, `POST /api/inbound/chat/messages`, `GET /api/chat/messages`, `GET /api/chat/ws`: xem [channels.md](channels.md).

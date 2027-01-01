@@ -44,19 +44,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
-      postgres:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_DB: support_inbox
-          POSTGRES_USER: support
-          POSTGRES_PASSWORD: local-only-postgres-password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U support -d support_inbox"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 20
       mongo:
         image: mongo:8
         ports:
@@ -99,6 +86,10 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
+      # Not a service container: the image has pgvector added and must be built first.
+      - name: Khởi chạy PostgreSQL
+        working-directory: .
+        run: docker compose up --build --wait postgres
       - name: go vet (integration)
         run: go vet -tags integration ./...
       - name: Integration test
@@ -137,7 +128,7 @@ jobs:
       - uses: actions/checkout@v5
       - name: Khởi chạy stack
         # List only the long-running services: migrate runs once and exits, which --wait can easily misread.
-        run: docker compose up --build --wait --wait-timeout 240 web worker sender
+        run: docker compose up --build --wait --wait-timeout 240 web worker sender assistant
       - name: Kiểm tra web và API
         run: |
           curl -fsS http://localhost:3000/ > /dev/null
