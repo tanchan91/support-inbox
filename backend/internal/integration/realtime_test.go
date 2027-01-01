@@ -127,9 +127,10 @@ func TestWebSocketRejects(t *testing.T) {
 }
 
 // The socket must outlive both the server's WriteTimeout and the 5 second request
-// deadline.
+// deadline. WriteTimeout also covers the login, whose bcrypt check can take over a
+// second with -race on a slow CI machine, so it must not be shorter than the deadline.
 func TestWebSocketOutlivesRequestTimeouts(t *testing.T) {
-	a := newApp(t, options{writeTimeout: time.Second})
+	a := newApp(t, options{writeTimeout: 5 * time.Second})
 	a.login(t)
 	conn := a.connect(t)
 
