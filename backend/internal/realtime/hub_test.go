@@ -10,7 +10,7 @@ func TestSlowClientIsDroppedWithoutBlockingOthers(t *testing.T) {
 	slow, slowDone, _ := hub.subscribe()
 	fast, fastDone, _ := hub.subscribe()
 
-	// fast đọc ngay từng sự kiện, slow không đọc gì.
+	// fast reads each event right away; slow reads nothing.
 	for i := range clientBuffer + 5 {
 		hub.broadcast([]byte("x"))
 		select {
@@ -21,7 +21,7 @@ func TestSlowClientIsDroppedWithoutBlockingOthers(t *testing.T) {
 	}
 
 	n := 0
-	for range slow { // vòng lặp kết thúc được nghĩa là hàng chờ đã bị đóng
+	for range slow { // the loop ending means the queue was closed
 		n++
 	}
 	if n != clientBuffer {

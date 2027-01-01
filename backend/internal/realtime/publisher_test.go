@@ -10,8 +10,8 @@ import (
 	"support-inbox/backend/internal/database"
 )
 
-// Redis treo (nhận kết nối nhưng không trả lời) tệ hơn Redis tắt: chỉ deadline
-// mới cứu được người đang chờ.
+// A hung Redis (accepts connections but never answers) is worse than a stopped one:
+// only a deadline rescues whoever is waiting.
 func TestPublishToHungRedisReturnsQuickly(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

@@ -23,7 +23,7 @@ export function ConversationPage() {
   const id = Number(ticketId)
 
   if (!Number.isSafeInteger(id) || id <= 0) return <NotFound />
-  // key: đổi ticket thì tạo lại component, không mang lỗi hay trạng thái của ticket trước sang.
+  // key: when the ticket changes, recreate the component so no error or state from the previous ticket carries over.
   return <Conversation key={id} ticketId={id} />
 }
 
@@ -67,7 +67,7 @@ function NotFound() {
   )
 }
 
-// Dòng dưới tiêu đề: trạng thái, khách, kênh và thời gian khách đã chờ.
+// Line below the title: status, customer, channel and how long the customer has been waiting.
 function TicketMeta({ ticket }: { ticket: Ticket }) {
   const messages = useMessages(ticket.id).data
   const now = useNow()
@@ -76,14 +76,14 @@ function TicketMeta({ ticket }: { ticket: Ticket }) {
 
   return (
     <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
-      {/* Đầu trang hẹp mà đã có "chờ ..." thì nhãn trạng thái chỉ thừa, nhường chỗ cho tên khách. */}
+      {/* On a narrow header that already shows "waiting", the status label is redundant, so it gives way to the customer name. */}
       <span className={cn('flex items-center gap-1.5', waiting && '@max-md:sr-only')}>
         <StatusBadge status={ticket.status} />
         {dot}
       </span>
       <span className="truncate">{ticket.customerName}</span>
       {dot}
-      {/* Đầu trang hẹp thì kênh chỉ còn icon, chữ vẫn đọc được bằng trình đọc màn hình. */}
+      {/* On a narrow header the channel is only an icon; the text is still read by screen readers. */}
       <ChannelLabel channel={ticket.channel} className="shrink-0" labelClassName="@max-xl:sr-only" />
       {waiting && (
         <>

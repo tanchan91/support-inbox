@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-// Thời điểm hiện tại, làm mới định kỳ để "5 phút" không đứng yên.
+// Current time, refreshed periodically so that relative times such as "5 minutes ago" keep moving.
 export function useNow(intervalMs = 30_000): number {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {

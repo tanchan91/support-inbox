@@ -64,7 +64,7 @@ func TestTicketLifecycle(t *testing.T) {
 	if second.TicketID != first.TicketID || got.Status != ticket.StatusOpen || got.Subject != "Hỏi m1" {
 		t.Fatalf("customer reply: %+v %+v", second, got)
 	}
-	// Lần gửi lại đến muộn không được đè lên tin mới hơn của khách.
+	// A late resend must not overwrite a newer message from the customer.
 	a.do(t, "POST", path+"/messages", reply, 200, nil)
 	if got := a.ticket(t, first.TicketID); got.Status != ticket.StatusOpen || got.LastMessagePreview != "Nội dung m2" {
 		t.Fatalf("after late retry: %+v", got)
@@ -95,7 +95,7 @@ func TestTicketLifecycle(t *testing.T) {
 	a.do(t, "GET", "/api/auth/me", nil, 401, nil)
 }
 
-// concurrently nhận n tin cùng lúc, như nhiều worker chạy song song.
+// concurrently receives n messages at once, like several workers running in parallel.
 func (a *app) concurrently(t *testing.T, n int, externalID func(int) string) (results []inbox.Received, created int) {
 	t.Helper()
 	results = make([]inbox.Received, n)
@@ -156,12 +156,13 @@ func TestConcurrentSameExternalID(t *testing.T) {
 }
 
 func TestPaginationWithEqualTimestamps(t *testing.T) {
-	// Năm ticket trùng hệt lastMessageAt, chỉ id phân biệt.
+	// Five tickets with exactly the same lastMessageAt, told apart only by id.
 	fixed := time.Date(2027, 1, 1, 9, 0, 0, 0, time.UTC)
 	a := newApp(t, options{})
 	a.login(t)
 	want := map[int64]bool{}
-	// Chèn thẳng vào schema của test để có cả dòng trùng giờ lẫn dòng lệch nhau 1 micro giây.
+	// Insert straight into the test's schema to get both rows with identical times and
+	// rows 1 microsecond apart.
 	for i, offset := range []time.Duration{0, 0, 0, 0, 0, time.Microsecond, 2 * time.Microsecond} {
 		var id int64
 		err := a.pool.QueryRow(context.Background(), `
@@ -193,7 +194,7 @@ func TestPaginationWithEqualTimestamps(t *testing.T) {
 	}
 }
 
-// insertTicket chèn thẳng một ticket để test điều khiển được mọi cột.
+// insertTicket inserts a ticket directly so the test can control every column.
 func (a *app) insertTicket(t *testing.T, email, name, subject, preview, status string, at time.Time) int64 {
 	t.Helper()
 	var id int64
@@ -205,7 +206,7 @@ func (a *app) insertTicket(t *testing.T, email, name, subject, preview, status s
 	return id
 }
 
-// listIDs đi hết các trang của danh sách và trả về id theo đúng thứ tự nhận được.
+// listIDs walks every page of the list and returns the ids in the order received.
 func (a *app) listIDs(t *testing.T, params url.Values) []int64 {
 	t.Helper()
 	ids := []int64{}
@@ -237,12 +238,12 @@ func TestSearchAndFilter(t *testing.T) {
 	percent := a.insertTicket(t, "x@example.com", "E", "Giảm 50% phí", "p5", "closed", at(5))
 	underscore := a.insertTicket(t, "y@example.com", "F", "mã a_b", "p6", "open", at(6))
 	backslash := a.insertTicket(t, "z@example.com", "G", `C:\temp`, "p7", "open", at(7))
-	// Mồi nhử: sẽ khớp nhầm nếu % hoặc _ bị hiểu là ký tự đại diện.
+	// Decoy: it would wrongly match if % or _ were treated as wildcards.
 	a.insertTicket(t, "w@example.com", "H", "Giảm 500 phí, mã axb", "p8", "closed", at(8))
-	// Cùng khách với byEmail nhưng đã đóng.
+	// Same customer as byEmail, but closed.
 	oldByEmail := a.insertTicket(t, "kilo@example.com", "B", "s9", "p9", "closed", at(0))
 
-	// want xếp mới nhất trước.
+	// want is ordered newest first.
 	tests := []struct {
 		params url.Values
 		want   []int64

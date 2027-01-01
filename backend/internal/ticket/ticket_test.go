@@ -30,7 +30,7 @@ func TestDecodeCursorInvalid(t *testing.T) {
 	}
 }
 
-// fakeStore trả về n ticket, không quá limit được yêu cầu.
+// fakeStore returns n tickets, no more than the requested limit.
 type fakeStore struct {
 	Store
 	n int
@@ -75,7 +75,7 @@ func TestEscapeLike(t *testing.T) {
 	}
 }
 
-// filterStore ghi lại filter mà handler truyền xuống.
+// filterStore records the filter that the handler passes down.
 type filterStore struct {
 	Store
 	got *Filter

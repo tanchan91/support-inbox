@@ -10,9 +10,9 @@ import { MOD_KEY } from '@/lib/platform'
 import { AccountMenu } from './AccountMenu'
 
 type Props = {
-  // Thu gọn còn icon (768–1023px).
+  // Collapses to icons only (768–1023px).
   compact: boolean
-  // Ngăn kéo trên màn hình hẹp đã có tên sản phẩm ở đầu.
+  // The drawer on a narrow screen already shows the product name at the top.
   showBrand: boolean
   onOpenPalette: () => void
   onOpenShortcuts: () => void

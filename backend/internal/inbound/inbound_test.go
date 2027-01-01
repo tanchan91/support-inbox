@@ -44,7 +44,7 @@ func TestValidation(t *testing.T) {
 func TestNormalize(t *testing.T) {
 	m := valid()
 	m.CustomerEmail = "  A@Example.COM "
-	m.Body = strings.Repeat("ă", 10000) // giới hạn tính theo rune, không theo byte
+	m.Body = strings.Repeat("ă", 10000) // the limit counts runes, not bytes
 	got, err := m.Normalize()
 	if err != nil {
 		t.Fatal(err)

@@ -8,17 +8,18 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
-// publishChannels là số tin có thể đang chờ xác nhận cùng lúc.
+// publishChannels is how many messages can be waiting for confirmation at once.
 const publishChannels = 8
 
-// publishChannel chỉ phục vụ một lần gửi tại một thời điểm. Nhờ vậy confirm và
-// return nhận được trên nó chắc chắn thuộc về lần gửi đó.
+// publishChannel serves only one publish at a time. That way a confirm or return
+// received on it is certain to belong to that publish.
 type publishChannel struct {
 	ch      *amqp.Channel
 	returns chan amqp.Return
 }
 
-// Publish gửi msg vào queue và chỉ trả nil khi RabbitMQ xác nhận đã lưu.
+// Publish sends msg to the queue and returns nil only when RabbitMQ confirms that it
+// has stored it.
 func (c *Client) Publish(ctx context.Context, queue string, msg amqp.Publishing) error {
 	var p *publishChannel
 	select {
@@ -27,9 +28,10 @@ func (c *Client) Publish(ctx context.Context, queue string, msg amqp.Publishing)
 		return fmt.Errorf("wait for publish channel: %w", ctx.Err())
 	}
 
-	// Thư viện không dừng theo ctx khi mở channel hay ghi xuống socket. Chạy ở
-	// goroutine riêng để người gọi vẫn được trả lời đúng hạn; channel chỉ quay
-	// lại bể khi goroutine xong, nên số goroutine bị kẹt có giới hạn.
+	// The library does not honor ctx while opening a channel or writing to the socket.
+	// Run this in a separate goroutine so the caller still gets an answer in time. The
+	// channel goes back to the pool only when the goroutine finishes, so the number of
+	// stuck goroutines is bounded.
 	done := make(chan error, 1)
 	go func() {
 		next, err := c.publishOn(ctx, p, queue, msg)
@@ -44,7 +46,7 @@ func (c *Client) Publish(ctx context.Context, queue string, msg amqp.Publishing)
 	}
 }
 
-// publishOn trả về channel để dùng lại, hoặc nil nếu phải bỏ.
+// publishOn returns the channel for reuse, or nil if it must be discarded.
 func (c *Client) publishOn(ctx context.Context, p *publishChannel, queue string, msg amqp.Publishing) (*publishChannel, error) {
 	if p == nil || p.ch.IsClosed() {
 		ch, err := c.Channel(ctx)
@@ -58,7 +60,8 @@ func (c *Client) publishOn(ctx context.Context, p *publishChannel, queue string,
 		p = &publishChannel{ch: ch, returns: ch.NotifyReturn(make(chan amqp.Return, 1))}
 	}
 	if err := p.publish(ctx, queue, msg); err != nil {
-		// Confirm hoặc return đến muộn sẽ bị gán nhầm cho lần gửi sau, nên bỏ channel.
+		// A late confirm or return would be mistaken for the next publish's, so discard
+		// the channel.
 		_ = p.ch.Close()
 		return nil, err
 	}
@@ -67,7 +70,7 @@ func (c *Client) publishOn(ctx context.Context, p *publishChannel, queue string,
 
 func (p *publishChannel) publish(ctx context.Context, queue string, msg amqp.Publishing) error {
 	msg.DeliveryMode = amqp.Persistent
-	// mandatory: tin không tới được queue nào sẽ bị trả lại thay vì âm thầm bỏ đi.
+	// mandatory: a message that reaches no queue is returned instead of silently dropped.
 	confirmation, err := p.ch.PublishWithDeferredConfirmWithContext(ctx, "", queue, true, false, msg)
 	if err != nil {
 		return fmt.Errorf("publish: %w", err)
@@ -79,7 +82,7 @@ func (p *publishChannel) publish(ctx context.Context, queue string, msg amqp.Pub
 	if !acked {
 		return errors.New("publish rejected by broker")
 	}
-	// Tin không định tuyến được vẫn được ack, nhưng basic.return luôn đến trước ack.
+	// An unroutable message is still acked, but basic.return always arrives before the ack.
 	select {
 	case r, ok := <-p.returns:
 		if ok {

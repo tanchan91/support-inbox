@@ -47,7 +47,7 @@ func TestLoad(t *testing.T) {
 	}
 }
 
-// intake chỉ được đòi biến của riêng nó.
+// intake must require only its own variables.
 func TestIntakeNeedsNoDatabase(t *testing.T) {
 	env := map[string]string{"RABBITMQ_URL": "amqp://x", "INBOUND_TOKEN": "t"}
 	if _, err := LoadIntake(func(k string) string { return env[k] }); err != nil {

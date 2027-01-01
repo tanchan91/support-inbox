@@ -159,7 +159,7 @@ func TestLogoutClearsCookie(t *testing.T) {
 	}
 }
 
-// fakeLimiter chặn khi blocked > 0 và ghi lại các lần gọi.
+// fakeLimiter blocks when blocked > 0 and records the calls.
 type fakeLimiter struct {
 	blocked time.Duration
 	allowed []string
@@ -193,7 +193,7 @@ func TestLoginRateLimit(t *testing.T) {
 		t.Fatalf("allowed=%v resets=%v", limiter.allowed, limiter.resets)
 	}
 
-	// Đã bị chặn thì mật khẩu đúng cũng không vào được.
+	// Once blocked, even the correct password does not get in.
 	limiter.blocked = 90*time.Second + time.Millisecond
 	w := login("pass")
 	if w.Code != 429 || w.Header().Get("Retry-After") != "91" || !strings.Contains(w.Body.String(), "too_many_attempts") || len(w.Result().Cookies()) != 0 {

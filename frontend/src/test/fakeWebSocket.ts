@@ -1,4 +1,4 @@
-// WebSocket giả: không kết nối đi đâu, test tự điều khiển tin đến và việc đứt kết nối.
+// Fake WebSocket: it connects nowhere; the test controls incoming messages and disconnects itself.
 export class FakeWebSocket {
   static instances: FakeWebSocket[] = []
 
@@ -24,7 +24,7 @@ export class FakeWebSocket {
     this.onmessage?.({ data: typeof event === 'string' ? event : JSON.stringify(event) })
   }
 
-  // Server hoặc mạng làm đứt kết nối.
+  // The server or the network drops the connection.
   drop() {
     this.isClosed = true
     this.onclose?.()

@@ -1,4 +1,4 @@
-// Package conversation quản lý tin nhắn, chỉ làm việc với MongoDB.
+// Package conversation manages messages and only works with MongoDB.
 package conversation
 
 import (
@@ -13,16 +13,17 @@ const (
 	Outbound Direction = "outbound"
 )
 
-// Message là một tin trong hội thoại. Các trường `json:"-"` không lộ ra API.
+// Message is one message in a conversation. Fields tagged `json:"-"` are not exposed by
+// the API.
 type Message struct {
 	ID              string    `json:"id"`
 	TicketID        int64     `json:"ticketId"`
 	Direction       Direction `json:"direction"`
 	Channel         string    `json:"-"`
-	ExternalID      string    `json:"-"` // chỉ có ở tin inbound
-	ClientMessageID string    `json:"-"` // chỉ có ở tin outbound
+	ExternalID      string    `json:"-"` // only on inbound messages
+	ClientMessageID string    `json:"-"` // only on outbound messages
 	AuthorName      string    `json:"authorName"`
-	AuthorID        int64     `json:"-"` // chỉ có ở tin outbound
+	AuthorID        int64     `json:"-"` // only on outbound messages
 	Body            string    `json:"body"`
 	CreatedAt       time.Time `json:"createdAt"`
 }

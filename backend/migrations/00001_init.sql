@@ -19,13 +19,13 @@ CREATE TABLE tickets (
     created_at           TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Mỗi khách chỉ có một ticket chưa đóng trên mỗi kênh. Ràng buộc nằm ở database
--- để hai tin đến cùng lúc không tạo ra hai ticket.
+-- Each customer has only one ticket that is not closed per channel. The constraint lives
+-- in the database so that two messages arriving at once cannot create two tickets.
 CREATE UNIQUE INDEX tickets_one_active_per_customer
     ON tickets (channel, customer_email)
     WHERE status <> 'closed';
 
--- Phục vụ danh sách ticket phân trang bằng cursor, có và không lọc trạng thái.
+-- Serve the cursor-paginated ticket list, with and without a status filter.
 CREATE INDEX tickets_recent ON tickets (last_message_at DESC, id DESC);
 CREATE INDEX tickets_status_recent ON tickets (status, last_message_at DESC, id DESC);
 

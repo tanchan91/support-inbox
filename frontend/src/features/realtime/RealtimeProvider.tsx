@@ -4,7 +4,7 @@ import { RealtimeConnection } from './connection'
 import { createTicketInvalidator } from './invalidation'
 import { ConnectedContext } from './polling'
 
-// Bọc khu vực đã đăng nhập: mount thì mở WebSocket, đăng xuất (unmount) thì đóng.
+// Wraps the signed-in area: mounting opens the WebSocket, signing out (unmount) closes it.
 export function RealtimeProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const [connected, setConnected] = useState(false)

@@ -14,7 +14,7 @@ export function CopyEmailButton({ email }: { email: string }) {
 
   async function copy() {
     try {
-      // Trang không chạy HTTPS/localhost thì không có clipboard: cũng rơi vào catch.
+      // Pages not served over HTTPS or localhost have no clipboard, so this also falls into catch.
       await navigator.clipboard.writeText(email)
       setCopied(true)
     } catch {

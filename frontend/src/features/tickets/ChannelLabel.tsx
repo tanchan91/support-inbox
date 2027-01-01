@@ -1,7 +1,7 @@
 import { AtSign, Globe, Mail, MessageCircle, MessagesSquare } from 'lucide-react'
 import { cn } from '@/lib/cn'
 
-// Icon chung chung, không dùng logo của hãng.
+// Generic icons, not the brands' logos.
 const CHANNELS: Record<string, { label: string; icon: typeof Globe }> = {
   web: { label: 'Web', icon: Globe },
   email: { label: 'Email', icon: Mail },

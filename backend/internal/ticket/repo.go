@@ -23,11 +23,12 @@ func NewRepo(pool *pgxpool.Pool) *Repo {
 	return &Repo{pool: pool}
 }
 
-// UpsertActive thêm tin của khách vào ticket chưa đóng, hoặc tạo ticket mới.
-// Một câu lệnh duy nhất nên hai tin đến cùng lúc không tạo ra hai ticket.
-// Subject và tên khách của ticket cũ được giữ nguyên.
+// UpsertActive adds a customer message to the ticket that is not closed, or creates a
+// new ticket. It is a single statement, so two messages arriving at once cannot create
+// two tickets. An existing ticket keeps its subject and customer name.
 func (r *Repo) UpsertActive(ctx context.Context, in Inbound) (Ticket, error) {
-	// GREATEST và CASE: request đến trước nhưng ghi sau không được kéo ticket lùi về tin cũ.
+	// GREATEST and CASE: a request that arrived earlier but is written later must not
+	// move the ticket back to an older message.
 	return scanOne(r.pool.QueryRow(ctx, `
 		INSERT INTO tickets (channel, customer_email, customer_name, subject, last_message_preview, last_message_at, created_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $6)
@@ -41,8 +42,8 @@ func (r *Repo) UpsertActive(ctx context.Context, in Inbound) (Ticket, error) {
 		in.Channel, in.CustomerEmail, in.CustomerName, in.Subject, in.Preview, in.At))
 }
 
-// MarkReplied chuyển ticket sang pending. Điều kiện WHERE làm cho việc gọi lại
-// an toàn: lần gửi lại đến muộn không đè lên tin mới hơn của khách.
+// MarkReplied moves the ticket to pending. The WHERE condition makes repeat calls safe:
+// a late resend does not overwrite a newer message from the customer.
 func (r *Repo) MarkReplied(ctx context.Context, id int64, preview string, at time.Time) error {
 	_, err := r.pool.Exec(ctx, `
 		UPDATE tickets SET status = 'pending', last_message_preview = $2, last_message_at = $3
@@ -65,12 +66,14 @@ func (r *Repo) SetStatus(ctx context.Context, id int64, status Status) (Ticket, 
 	return t, err
 }
 
-// escapeLike để %, _ và \ do người dùng gõ được hiểu là ký tự thường trong LIKE.
+// escapeLike makes LIKE treat %, _ and \ typed by the user as ordinary characters.
 var escapeLike = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace
 
-// List trả tối đa limit ticket, mới nhất trước. Filter rỗng và cursor nil nghĩa là không lọc.
+// List returns at most limit tickets, newest first. An empty filter and a nil cursor
+// mean no filtering.
 func (r *Repo) List(ctx context.Context, filter Filter, cursor *Cursor, limit int) ([]Ticket, error) {
-	// Chỉ ghép tên cột cố định vào SQL; mọi giá trị đều đi qua tham số $n.
+	// Only fixed column names are concatenated into the SQL; every value goes through a
+	// $n parameter.
 	var where []string
 	var args []any
 	if filter.Status != "" {
@@ -82,7 +85,8 @@ func (r *Repo) List(ctx context.Context, filter Filter, cursor *Cursor, limit in
 		where = append(where, fmt.Sprintf("customer_email = $%d", len(args)))
 	}
 	if filter.Query != "" {
-		// ILIKE '%...%' phải quét tuần tự; với lượng ticket hiện tại là đủ nhanh nên chưa thêm index.
+		// ILIKE '%...%' needs a sequential scan; it is fast enough for the current number
+		// of tickets, so there is no index yet.
 		args = append(args, "%"+escapeLike(filter.Query)+"%")
 		where = append(where, fmt.Sprintf(`(customer_name ILIKE $%[1]d OR customer_email ILIKE $%[1]d
 			OR subject ILIKE $%[1]d OR last_message_preview ILIKE $%[1]d)`, len(args)))
@@ -107,7 +111,7 @@ func (r *Repo) List(ctx context.Context, filter Filter, cursor *Cursor, limit in
 	})
 }
 
-// Counts đếm ticket theo trạng thái; trạng thái không có ticket nào vẫn có mặt với số 0.
+// Counts counts tickets by status; a status with no tickets is still present with 0.
 func (r *Repo) Counts(ctx context.Context) (map[Status]int, error) {
 	rows, err := r.pool.Query(ctx, `SELECT status, count(*) FROM tickets GROUP BY status`)
 	if err != nil {
@@ -138,7 +142,7 @@ func scan(row pgx.Row) (Ticket, error) {
 	var t Ticket
 	err := row.Scan(&t.ID, &t.Channel, &t.CustomerEmail, &t.CustomerName, &t.Subject, &t.Status,
 		&t.LastMessagePreview, &t.LastMessageAt, &t.CreatedAt)
-	// pgx trả giờ theo múi giờ của máy; API quy ước UTC.
+	// pgx returns times in the machine's time zone; the API uses UTC by convention.
 	t.LastMessageAt = t.LastMessageAt.UTC()
 	t.CreatedAt = t.CreatedAt.UTC()
 	return t, err

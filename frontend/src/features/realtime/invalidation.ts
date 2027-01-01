@@ -3,7 +3,7 @@ import type { RealtimeEvent } from './connection'
 
 const COALESCE_MS = 150
 
-// Đổi sự kiện real time thành việc tải lại dữ liệu, gộp các sự kiện đến dồn dập.
+// Turns real-time events into data reloads, coalescing events that arrive in a burst.
 export function createTicketInvalidator(queryClient: QueryClient) {
   let allTickets = false
   let ticketIds = new Set<number>()
@@ -12,8 +12,8 @@ export function createTicketInvalidator(queryClient: QueryClient) {
   let isDisposed = false
 
   function schedule() {
-    // Mỗi lúc chỉ một đợt. Nếu huỷ đợt đang chạy liên tục thì sự kiện dồn dập
-    // sẽ làm không request nào kịp xong.
+    // Only one batch at a time. If each new event cancelled the running batch, a steady burst
+    // of events would stop any request from finishing.
     if (isDisposed || isRunning || timer !== undefined) return
     timer = setTimeout(flush, COALESCE_MS)
   }
@@ -32,8 +32,8 @@ export function createTicketInvalidator(queryClient: QueryClient) {
         scope === 'counts' ||
         ((scope === 'ticket' || scope === 'messages') && (all || ids.has(id as number))),
     }
-    // invalidateQueries chỉ huỷ request đang chạy khi query đã có dữ liệu. Lần tải đầu
-    // thì nó dùng lại request cũ (có thể đã lỗi thời), nên phải huỷ trước.
+    // invalidateQueries only cancels an in-flight request when the query already has data. On the
+    // first load it reuses the old request (which may be stale), so cancel first.
     await queryClient.cancelQueries(filters)
     await queryClient.invalidateQueries(filters)
 

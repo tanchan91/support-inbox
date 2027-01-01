@@ -1,6 +1,6 @@
 import { cn } from '@/lib/cn'
 
-// Cùng hình với public/favicon.svg: một khay thư.
+// Same shape as public/favicon.svg: a mail tray.
 export function ProductMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" className={cn('size-6 shrink-0', className)}>

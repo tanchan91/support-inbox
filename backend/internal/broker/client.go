@@ -1,4 +1,5 @@
-// Package broker bọc amqp091-go: thư viện này không tự nối lại khi mất kết nối.
+// Package broker wraps amqp091-go, which does not reconnect on its own when the
+// connection is lost.
 package broker
 
 import (
@@ -14,7 +15,7 @@ import (
 
 const dialTimeout = 5 * time.Second
 
-// Client giữ một kết nối RabbitMQ và tự nối lại ở nền.
+// Client holds one RabbitMQ connection and reconnects in the background.
 type Client struct {
 	url      string
 	topology Topology
@@ -24,13 +25,14 @@ type Client struct {
 
 	mu        sync.Mutex
 	conn      *amqp.Connection
-	connected chan struct{} // đóng khi conn khác nil
+	connected chan struct{} // closed when conn is not nil
 
-	// publishers là bể channel để gửi tin; phần tử nil được mở khi cần.
+	// publishers is a pool of channels for publishing; a nil element is opened on demand.
 	publishers chan *publishChannel
 }
 
-// New trả về ngay, kể cả khi RabbitMQ chưa chạy. Lỗi chỉ xảy ra khi url sai.
+// New returns immediately, even if RabbitMQ is not running yet. It only fails when the
+// url is wrong.
 func New(url string, topology Topology, logger *slog.Logger) (*Client, error) {
 	if _, err := amqp.ParseURI(url); err != nil {
 		return nil, fmt.Errorf("rabbitmq url: %w", err)
@@ -52,13 +54,14 @@ func New(url string, topology Topology, logger *slog.Logger) (*Client, error) {
 	return c, nil
 }
 
-// Close đóng kết nối. Chỉ gọi sau khi consumer và các lệnh publish đã xong.
+// Close closes the connection. Call it only after the consumer and all publish calls
+// have finished.
 func (c *Client) Close() {
 	c.cancel()
 	<-c.stopped
 }
 
-// Ready dùng cho readyz.
+// Ready is used by readyz.
 func (c *Client) Ready(context.Context) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -68,8 +71,8 @@ func (c *Client) Ready(context.Context) error {
 	return nil
 }
 
-// Channel chờ có kết nối (tối đa tới hạn của ctx) rồi mở một channel mới.
-// Một channel không nên dùng chung giữa các goroutine, nên mỗi việc mở riêng.
+// Channel waits for a connection (at most until the ctx deadline), then opens a new
+// channel. A channel should not be shared between goroutines, so each task opens its own.
 func (c *Client) Channel(ctx context.Context) (*amqp.Channel, error) {
 	for {
 		c.mu.Lock()
@@ -112,7 +115,8 @@ func (c *Client) maintain(ctx context.Context) {
 	}
 }
 
-// dial kết nối và khai báo queue, để publisher không gửi vào queue chưa tồn tại.
+// dial connects and declares the queues, so a publisher never sends to a queue that
+// does not exist yet.
 func (c *Client) dial() (*amqp.Connection, error) {
 	conn, err := amqp.DialConfig(c.url, amqp.Config{
 		Heartbeat: 10 * time.Second,
@@ -144,8 +148,8 @@ func (c *Client) setConn(conn *amqp.Connection) {
 	}
 }
 
-// backoff tăng gấp đôi thời gian chờ giữa các lần thử, để không dồn dập khi
-// RabbitMQ đang khởi động lại.
+// backoff doubles the wait between attempts, so we do not hammer RabbitMQ while it is
+// restarting.
 type backoff struct{ delay time.Duration }
 
 func (b *backoff) wait(ctx context.Context) {

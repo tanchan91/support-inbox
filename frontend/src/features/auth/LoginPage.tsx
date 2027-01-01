@@ -15,7 +15,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
 
-  // Đã đăng nhập thì quay lại trang đang định vào.
+  // Already signed in, so go back to the page the user was trying to open.
   if (me.data) {
     const state = location.state as { from?: string } | null
     return <Navigate to={state?.from ?? '/'} replace />

@@ -1,4 +1,4 @@
-// Package auth lo tài khoản nhân viên, đăng nhập và phiên JWT.
+// Package auth handles agent accounts, login and JWT sessions.
 package auth
 
 import (
@@ -43,7 +43,7 @@ func (r *Repo) findOne(ctx context.Context, query string, arg any) (User, error)
 	return u, err
 }
 
-// CreateIfAbsent không bao giờ ghi đè tài khoản đã có.
+// CreateIfAbsent never overwrites an existing account.
 func (r *Repo) CreateIfAbsent(ctx context.Context, email, name, passwordHash string) error {
 	_, err := r.pool.Exec(ctx,
 		`INSERT INTO users (email, name, password_hash) VALUES ($1, $2, $3) ON CONFLICT (email) DO NOTHING`,

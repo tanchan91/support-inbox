@@ -1,7 +1,7 @@
 //go:build integration
 
-// Package integration chạy các tiến trình thật trên PostgreSQL, MongoDB, RabbitMQ
-// và Redis thật.
+// Package integration runs the real processes against a real PostgreSQL, MongoDB,
+// RabbitMQ and Redis.
 //
 //	TEST_DATABASE_URL=... TEST_MONGO_URI=... TEST_RABBITMQ_URL=... TEST_REDIS_URL=... \
 //	    go test -tags integration ./internal/integration
@@ -46,14 +46,14 @@ const (
 var logger = slog.New(slog.NewJSONHandler(io.Discard, nil))
 
 type app struct {
-	// name là tiền tố riêng của test cho schema, database, key, kênh và queue.
+	// name is this test's own prefix for the schema, database, keys, channel and queues.
 	name   string
 	url    string
 	client *http.Client
 	pool   *pgxpool.Pool
 	rdb    *redis.Client
 	hub    *realtime.Hub
-	// inbox là đúng service mà worker dùng.
+	// inbox is the same service the worker uses.
 	inbox *inbox.Service
 }
 
@@ -72,8 +72,8 @@ func env(t *testing.T, name string) string {
 	return v
 }
 
-// newApp dựng api trên một schema PostgreSQL, một database Mongo và một tiền tố
-// Redis riêng, và chỉ xoá đúng những thứ đó khi xong.
+// newApp sets up the api on its own PostgreSQL schema, Mongo database and Redis prefix,
+// and deletes only those when done.
 func newApp(t *testing.T, opts options) *app {
 	t.Helper()
 	t.Parallel()
@@ -100,10 +100,10 @@ func newApp(t *testing.T, opts options) *app {
 	cfg, err := pgxpool.ParseConfig(databaseURL)
 	must(t, err)
 	cfg.ConnConfig.RuntimeParams["search_path"] = name
-	cfg.MaxConns = 5 // các test chạy song song, không được dùng hết kết nối
+	cfg.MaxConns = 5 // tests run in parallel and must not use up all connections
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	must(t, err)
-	t.Cleanup(pool.Close) // cleanup chạy ngược: pool đóng trước khi xoá schema
+	t.Cleanup(pool.Close) // cleanups run in reverse: pool closes before schema drop
 	must(t, database.Migrate(ctx, pool))
 
 	mongoClient, err := database.ConnectMongo(ctx, mongoURI)
@@ -118,7 +118,7 @@ func newApp(t *testing.T, opts options) *app {
 	must(t, conversation.NewRepo(mongoDB).EnsureIndexes(ctx))
 	must(t, auth.Seed(ctx, auth.NewRepo(pool), agentEmail, agentPassword, "Agent"))
 
-	// Tên client giúp test tìm đúng kết nối của mình trong Redis.
+	// The client name lets the test find its own connections in Redis.
 	sep := "?"
 	if strings.Contains(redisURL, "?") {
 		sep = "&"
@@ -146,7 +146,7 @@ func newApp(t *testing.T, opts options) *app {
 		stopSubscribe()
 		<-subscribed
 	})
-	// Pub/sub không giữ sự kiện, nên phải chờ đăng ký xong mới bắt đầu test.
+	// Pub/sub does not keep events, so wait for the subscription before starting.
 	eventually(t, func() bool {
 		n, err := rdb.PubSubNumSub(ctx, channel).Result()
 		return err == nil && n[channel] == 1
@@ -185,7 +185,7 @@ func must(t *testing.T, err error) {
 	}
 }
 
-// eventually chờ tới khi cond đúng, cho những việc xảy ra ở nền.
+// eventually waits until cond is true, for things that happen in the background.
 func eventually(t *testing.T, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(15 * time.Second)
@@ -197,7 +197,7 @@ func eventually(t *testing.T, cond func() bool) {
 	}
 }
 
-// do gọi API và yêu cầu đúng status mong đợi.
+// do calls the API and requires the expected status.
 func (a *app) do(t *testing.T, method, path string, body any, wantStatus int, out any) {
 	t.Helper()
 	var reader io.Reader
@@ -233,7 +233,7 @@ func message(externalID, email string) inbound.Message {
 	}
 }
 
-// receive ghi một tin giống như worker làm, không đi qua queue.
+// receive stores a message the way the worker does, without going through the queue.
 func (a *app) receive(t *testing.T, externalID, email string) inbox.Received {
 	t.Helper()
 	r, err := a.inbox.ReceiveInbound(context.Background(), message(externalID, email), time.Now())

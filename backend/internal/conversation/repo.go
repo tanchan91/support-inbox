@@ -11,7 +11,8 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-// document là hình dạng lưu trong MongoDB, tách khỏi Message để tầng trên không phụ thuộc driver.
+// document is the shape stored in MongoDB, kept separate from Message so that the
+// layers above do not depend on the driver.
 type document struct {
 	ID              bson.ObjectID `bson:"_id"`
 	TicketID        int64         `bson:"ticketId"`
@@ -33,10 +34,10 @@ func NewRepo(db *mongo.Database) *Repo {
 	return &Repo{messages: db.Collection("messages")}
 }
 
-// EnsureIndexes tạo index; gọi lại nhiều lần không sao.
+// EnsureIndexes creates the indexes; calling it repeatedly is safe.
 func (r *Repo) EnsureIndexes(ctx context.Context) error {
-	// Partial index: chỉ ràng buộc unique trên document có trường đó, vì tin
-	// outbound không có externalId và tin inbound không có clientMessageId.
+	// Partial index: enforce uniqueness only on documents that have the field, because
+	// outbound messages have no externalId and inbound ones have no clientMessageId.
 	uniqueWhereExists := func(field string) *options.IndexOptionsBuilder {
 		return options.Index().SetUnique(true).
 			SetPartialFilterExpression(bson.D{{Key: field, Value: bson.D{{Key: "$exists", Value: true}}}})
@@ -49,7 +50,8 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 	return err
 }
 
-// Insert lưu tin và trả về tin kèm ID. Trùng khoá unique thì trả ErrDuplicate.
+// Insert stores the message and returns it with its ID. A unique key conflict returns
+// ErrDuplicate.
 func (r *Repo) Insert(ctx context.Context, m Message) (Message, error) {
 	doc := document{
 		ID:              bson.NewObjectID(),
@@ -93,9 +95,9 @@ func (r *Repo) findOne(ctx context.Context, filter bson.D) (Message, error) {
 	return doc.message(), nil
 }
 
-// ListByTicket trả limit tin mới nhất, sắp cũ trước mới sau.
+// ListByTicket returns the limit newest messages, ordered oldest first.
 func (r *Repo) ListByTicket(ctx context.Context, ticketID int64, limit int) ([]Message, error) {
-	// Sắp giảm dần để limit giữ lại tin mới nhất, rồi đảo lại.
+	// Sort descending so the limit keeps the newest messages, then reverse.
 	opts := options.Find().
 		SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "_id", Value: -1}}).
 		SetLimit(int64(limit))

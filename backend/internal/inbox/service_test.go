@@ -16,7 +16,7 @@ import (
 	"support-inbox/backend/internal/ticket"
 )
 
-// fakeTickets mô phỏng trong bộ nhớ các quy tắc mà SQL thật đảm bảo.
+// fakeTickets simulates in memory the rules that the real SQL guarantees.
 type fakeTickets struct {
 	rows       []ticket.Ticket
 	failMarkAs error
@@ -59,8 +59,8 @@ func (f *fakeTickets) MarkReplied(_ context.Context, id int64, preview string, a
 
 type fakeMessages struct {
 	rows           []conversation.Message
-	failInsert     error // lỗi cho đúng một lần Insert tiếp theo
-	hideOnFirstGet bool  // giả lập request khác chèn xen giữa bước tìm và bước chèn
+	failInsert     error // error for only the next Insert
+	hideOnFirstGet bool  // simulates another request inserting between find and insert
 }
 
 func (f *fakeMessages) Insert(_ context.Context, m conversation.Message) (conversation.Message, error) {
@@ -128,7 +128,7 @@ func newFixture() *fixture {
 	return f
 }
 
-// receive gửi một tin inbound, mỗi lần cách nhau một phút.
+// receive sends one inbound message, each one a minute after the last.
 func (f *fixture) receive(t *testing.T, externalID string) Received {
 	t.Helper()
 	f.clock = f.clock.Add(time.Minute)
@@ -230,7 +230,7 @@ func TestReplyRetry(t *testing.T) {
 	f := newFixture()
 	f.receive(t, "m1")
 	first, _ := f.reply(t, replyInput)
-	f.tickets.rows[0].Status = ticket.StatusClosed // đã đóng vẫn trả lại tin cũ
+	f.tickets.rows[0].Status = ticket.StatusClosed // even when closed, the old message is returned
 
 	again, created := f.reply(t, replyInput)
 	if created || again.ID != first.ID || len(f.messages.rows) != 2 {
@@ -293,15 +293,15 @@ func TestReplyValidation(t *testing.T) {
 func TestNotifications(t *testing.T) {
 	f := newFixture()
 	f.receive(t, "m1")
-	f.receive(t, "m1") // bản trùng vẫn phải báo lại
+	f.receive(t, "m1") // a duplicate must still notify again
 	f.reply(t, replyInput)
 	if !slices.Equal(f.notifier.ids, []int64{1, 1, 1}) {
 		t.Fatalf("notified %v", f.notifier.ids)
 	}
 }
 
-// Redis chết không được làm hỏng hay làm chậm thao tác ghi, kể cả khi client đã
-// ngắt kết nối ngay sau khi dữ liệu được lưu.
+// A dead Redis must not break or slow down a write, even when the client disconnected
+// right after the data was stored.
 func TestNotifyFailureDoesNotFailWrite(t *testing.T) {
 	rdb, err := database.NewRedis("redis://127.0.0.1:1")
 	if err != nil {

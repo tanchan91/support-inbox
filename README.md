@@ -151,6 +151,7 @@ Khi không có sự cố, sự kiện tới WebSocket sau khoảng 7 ms (trung v
 
 Lỗ hổng còn lại, biết trước và chấp nhận:
 
+- **Câu trả lời của nhân viên chưa được gửi ra kênh ngoài.** Nó chỉ được lưu và hiện trên giao diện. Chiều vào cũng chưa nối với Zalo, Facebook hay email thật: tên kênh hiện là nhãn do bên gọi API tự đặt.
 - Tin phải thử lại có thể được ghi sau tin gửi muộn hơn. Thứ tự hiển thị vẫn đúng vì sắp theo lúc `intake` nhận.
 - Ticket bị đóng trong lúc một tin đang chờ thử lại thì tin đó mở ticket mới, mang giờ cũ.
 - Chưa có cảnh báo khi `inbound.dead` có tin; phải tự mở trang quản trị RabbitMQ. Tuần 4 làm giám sát.

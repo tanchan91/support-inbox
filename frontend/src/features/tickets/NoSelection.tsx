@@ -16,7 +16,7 @@ const HEADLINES = {
 export function NoSelection() {
   const { box, q, search } = useInboxParams()
   const counts = useTicketCounts().data
-  // Cùng query với cột danh sách nên không tải thêm lần nào.
+  // Same query as the list column, so it makes no extra requests.
   const first = useTicketList(box === 'all' ? undefined : box, q.trim()).data?.pages[0]?.tickets[0]
   const navigate = useNavigate()
   const count = box === 'all' ? counts && counts.open + counts.pending + counts.closed : counts?.[box]

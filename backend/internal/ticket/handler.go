@@ -93,8 +93,8 @@ func (h *Handler) Counts(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]map[Status]int{"counts": counts})
 }
 
-// textParam đọc một tham số chữ và trim. Query string có thể mang %00 hoặc %ff,
-// PostgreSQL không nhận các byte này nên phải chặn ở đây để trả 400 thay vì 500.
+// textParam reads a text parameter and trims it. A query string can carry %00 or %ff,
+// and PostgreSQL rejects those bytes, so block them here to return 400 instead of 500.
 func textParam(q url.Values, name string) (string, error) {
 	v := q.Get(name)
 	if !utf8.ValidString(v) || strings.ContainsRune(v, 0) {
@@ -138,7 +138,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]Ticket{"ticket": t})
 }
 
-// PathID đọc {id} trên đường dẫn. Id không phải số thì coi như không có ticket đó.
+// PathID reads {id} from the path. A non-numeric id is treated as a ticket that does not
+// exist.
 func PathID(r *http.Request) (int64, error) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
@@ -147,7 +148,8 @@ func PathID(r *http.Request) (int64, error) {
 	return id, nil
 }
 
-// HTTPError đổi lỗi nghiệp vụ của ticket sang lỗi HTTP; lỗi khác giữ nguyên (thành 500).
+// HTTPError converts ticket domain errors to HTTP errors; other errors are returned
+// unchanged (and become 500).
 func HTTPError(err error) error {
 	switch {
 	case errors.Is(err, ErrNotFound):

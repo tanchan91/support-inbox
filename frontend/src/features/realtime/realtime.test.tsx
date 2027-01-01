@@ -72,7 +72,7 @@ describe('real time trong ứng dụng', () => {
       renderApp('/')
       await accountButton()
       const countCalls = () => fetchMock.mock.calls.filter(([url]) => url === '/api/tickets/counts').length
-      // Số lần tải lại trong khoảng thời gian cho trước.
+      // Number of reloads within the given time span.
       async function callsDuring(ms: number) {
         const before = countCalls()
         await act(() => vi.advanceTimersByTimeAsync(ms))
@@ -82,7 +82,7 @@ describe('real time trong ứng dụng', () => {
       expect(await callsDuring(11_000)).toBe(2)
 
       act(() => FakeWebSocket.last.receive({ type: 'ready' }))
-      // Đợt tải lại do ready.
+      // The reload batch triggered by ready.
       await act(() => vi.advanceTimersByTimeAsync(500))
       expect(await callsDuring(50_000)).toBe(0)
       expect(await callsDuring(11_000)).toBe(1)

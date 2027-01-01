@@ -1,5 +1,5 @@
-// Package intake nhận tin từ kênh ngoài và đưa vào queue. Không đụng database,
-// nên database chết thì vẫn nhận được tin.
+// Package intake receives messages from external channels and puts them into a queue. It
+// does not touch the database, so messages are still accepted when the database is down.
 package intake
 
 import (
@@ -25,12 +25,12 @@ type Publisher interface {
 	Publish(ctx context.Context, queue string, msg amqp.Publishing) error
 }
 
-// Handler phục vụ POST /api/inbound/messages, bảo vệ bằng header X-Inbound-Token.
+// Handler serves POST /api/inbound/messages, protected by the X-Inbound-Token header.
 func Handler(token string, publisher Publisher, queue string, logger *slog.Logger) http.HandlerFunc {
 	want := sha256.Sum256([]byte(token))
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Băm trước để hai vế luôn dài bằng nhau: ConstantTimeCompare trả về
-		// ngay khi độ dài khác nhau, tức là lộ độ dài token.
+		// Hash first so both sides always have the same length: ConstantTimeCompare
+		// returns immediately when lengths differ, which leaks the token length.
 		got := sha256.Sum256([]byte(r.Header.Get("X-Inbound-Token")))
 		if subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
 			httpx.WriteError(w, r, httpx.Unauthorized())
@@ -50,7 +50,8 @@ func Handler(token string, publisher Publisher, queue string, logger *slog.Logge
 	}
 }
 
-// decode kiểm tra ngay tại đây để bên gửi biết lỗi, thay vì tin nằm trong queue dead.
+// decode validates right here so the sender learns about the error, instead of the
+// message ending up in the dead queue.
 func decode(w http.ResponseWriter, r *http.Request) (inbound.Message, error) {
 	var in inbound.Message
 	if err := httpx.Decode(w, r, &in); err != nil {

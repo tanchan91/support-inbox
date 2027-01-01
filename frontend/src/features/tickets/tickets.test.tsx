@@ -5,7 +5,7 @@ import { apiError, json, makeMessage, makeTicket, mockApi, renderApp, user } fro
 
 type SendBody = { clientMessageId: string; body: string }
 
-// Backend giả cho một ticket; failures là số lần gửi đầu tiên bị lỗi.
+// Fake backend for one ticket; failures is the number of first sends that fail.
 function mockConversation({ failures = 0 } = {}) {
   const messages: Message[] = [makeMessage()]
   const sent: SendBody[] = []
@@ -100,7 +100,7 @@ describe('hội thoại', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Lỗi máy chủ')
     expect((await replyBox()).value).toBe('Chào bạn')
 
-    // Chuyển sang ticket khác rồi quay lại: nháp không bị lẫn và không bị mất.
+    // Switch to another ticket and back: the draft is neither mixed up nor lost.
     await actions.click(screen.getByRole('link', { name: /Khách B/ }))
     await screen.findByRole('heading', { name: 'Hỏi hoá đơn' })
     expect((await replyBox()).value).toBe('')
@@ -217,7 +217,7 @@ describe('gửi và đóng ticket', () => {
     const box = await replyBox()
     await actions.type(box, 'Chào bạn')
 
-    // Đang ghép chữ bằng bộ gõ thì không gửi.
+    // While composing text with an input method, do not send.
     fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true, isComposing: true })
     expect(sent).toHaveLength(0)
 
@@ -309,7 +309,7 @@ describe('sao chép email và ticket không tồn tại', () => {
   it('sao chép email và báo "Đã sao chép"', async () => {
     mockApi(routes)
     const actions = renderApp('/tickets/1')
-    // userEvent.setup() cài sẵn một clipboard giả.
+    // userEvent.setup() already installs a fake clipboard.
     await actions.click(await screen.findByRole('button', { name: 'Sao chép email' }))
 
     expect(await screen.findByText('Đã sao chép')).toBeTruthy()

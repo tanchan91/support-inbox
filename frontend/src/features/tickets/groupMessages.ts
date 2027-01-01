@@ -5,7 +5,7 @@ const GROUP_GAP_MS = 5 * 60_000
 
 export type DayGroup = { day: string; groups: Message[][] }
 
-// Chia theo ngày; trong ngày, tin liên tiếp của cùng người cách nhau không quá 5 phút thành một nhóm.
+// Grouped by day; within a day, consecutive messages from the same sender that are no more than 5 minutes apart form one group.
 export function groupMessages(messages: Message[], now: number): DayGroup[] {
   const days: DayGroup[] = []
   for (const message of messages) {

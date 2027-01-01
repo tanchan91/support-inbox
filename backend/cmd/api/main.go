@@ -1,5 +1,5 @@
-// Command api là HTTP server cho nhân viên: REST và WebSocket.
-// Lệnh con migrate chuẩn bị database rồi thoát.
+// Command api is the HTTP server for agents: REST and WebSocket.
+// The migrate subcommand prepares the databases and exits.
 package main
 
 import (
@@ -64,14 +64,14 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		stopSubscribe()
 		<-subscribed
 	}()
-	// Server.Shutdown không đụng tới WebSocket, hub phải tự đóng.
+	// Server.Shutdown does not touch WebSockets, so the hub has to close them itself.
 	defer hub.Close()
 
 	return app.Serve(ctx, cfg.HTTPAddr, handler, logger)
 }
 
-// migrate chạy một lần trước khi api và worker khởi động, để nhiều bản chạy song
-// song không cùng sửa schema.
+// migrate runs once before api and worker start, so that several instances running in
+// parallel do not change the schema at the same time.
 func migrate(ctx context.Context, logger *slog.Logger) error {
 	cfg, err := config.LoadMigrate(os.Getenv)
 	if err != nil {

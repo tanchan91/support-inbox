@@ -11,7 +11,7 @@ import { CustomerDetails } from './CustomerDetails'
 const KEY = 'inbox.customerPanel'
 const TITLE = 'Thông tin khách'
 
-// Từ 1280px là một cột ẩn/hiện được (nhớ lựa chọn); hẹp hơn là ngăn kéo bên phải.
+// From 1280px it is a column that can be shown or hidden (the choice is remembered); narrower, it is a drawer on the right.
 export function useCustomerPanel() {
   const isWide = useIsWide()
   const [columnOpen, setColumnOpen] = useState(() => readStorage(KEY) !== 'closed')
@@ -58,7 +58,7 @@ export function CustomerPanelToggle({ panel, ticket }: { panel: Panel; ticket: T
       onOpenChange={panel.setDrawerOpen}
       trigger={button}
     >
-      {/* Bấm sang ticket khác trong ngăn kéo thì Conversation được tạo lại, ngăn kéo tự đóng. */}
+      {/* Switching to another ticket from the drawer recreates Conversation, and the drawer closes by itself. */}
       <CustomerDetails ticket={ticket} />
     </Dialog>
   )

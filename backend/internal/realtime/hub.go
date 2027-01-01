@@ -2,10 +2,11 @@ package realtime
 
 import "sync"
 
-// clientBuffer là số sự kiện một client được nợ trước khi bị coi là quá chậm.
+// clientBuffer is how many events a client may lag behind before it is considered too
+// slow.
 const clientBuffer = 16
 
-// Hub phát mỗi sự kiện tới mọi client đang nối.
+// Hub broadcasts every event to all connected clients.
 type Hub struct {
 	mu      sync.Mutex
 	clients map[chan []byte]struct{}
@@ -17,8 +18,9 @@ func NewHub() *Hub {
 	return &Hub{clients: map[chan []byte]struct{}{}}
 }
 
-// subscribe trả về hàng chờ của một client; hàng chờ bị đóng khi client phải ngắt.
-// Người gọi phải gọi done khi đã đóng xong kết nối. ok là false khi hub đã đóng.
+// subscribe returns a client's queue; the queue is closed when the client must
+// disconnect. The caller must call done after it has closed the connection. ok is false
+// when the hub is closed.
 func (h *Hub) subscribe() (events <-chan []byte, done func(), ok bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -36,8 +38,8 @@ func (h *Hub) subscribe() (events <-chan []byte, done func(), ok bool) {
 	}, true
 }
 
-// broadcast không bao giờ chờ: client đầy hàng chờ bị loại để không làm chậm
-// những client khác. Nó sẽ tự nối lại và tải lại dữ liệu.
+// broadcast never blocks: a client with a full queue is dropped so it does not slow
+// down the others. It will reconnect and reload the data on its own.
 func (h *Hub) broadcast(event []byte) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -57,8 +59,9 @@ func (h *Hub) isClosed() bool {
 	return h.closed
 }
 
-// Close ngắt mọi client và chờ chúng đóng xong. http.Server.Shutdown không làm
-// việc này: kết nối WebSocket đã tách khỏi server.
+// Close disconnects all clients and waits for them to finish closing.
+// http.Server.Shutdown does not do this: WebSocket connections are detached from the
+// server.
 func (h *Hub) Close() {
 	h.mu.Lock()
 	h.closed = true

@@ -1,5 +1,5 @@
-// Package config đọc cấu hình từ biến môi trường. Mỗi tiến trình chỉ đòi những
-// biến nó thật sự dùng, để intake không cần biết mật khẩu database.
+// Package config reads configuration from environment variables. Each process requires
+// only the variables it actually uses, so intake does not need the database password.
 package config
 
 import (
@@ -44,13 +44,15 @@ type Migrate struct {
 	SeedAgentName     string
 }
 
-// HTTPAddr tách riêng vì lệnh healthcheck chỉ cần địa chỉ, không cần cả cấu hình.
+// HTTPAddr is separate because the healthcheck command only needs the address, not the
+// whole configuration.
 func HTTPAddr(getenv func(string) string) string {
 	return orDefault(getenv("HTTP_ADDR"), ":8080")
 }
 
-// Các hàm Load nhận getenv (thường là os.Getenv) để test không phải sửa biến môi
-// trường thật. Mọi lỗi được gom lại để người vận hành sửa một lần.
+// The Load functions take getenv (usually os.Getenv) so tests do not have to change
+// real environment variables. All errors are collected so the operator can fix them in
+// one go.
 
 func LoadAPI(getenv func(string) string) (API, error) {
 	l := loader{getenv: getenv}
@@ -64,7 +66,8 @@ func LoadAPI(getenv func(string) string) (API, error) {
 		CookieSecure:  l.boolean("COOKIE_SECURE"),
 		TrustProxy:    l.boolean("TRUST_PROXY"),
 	}
-	// HS256 cần khoá ít nhất bằng độ dài hash (256 bit), ngắn hơn thì dễ bị dò.
+	// HS256 needs a key at least as long as the hash (256 bits); a shorter one is easy
+	// to brute force.
 	if len(c.JWTSecret) < 32 {
 		l.errs = append(l.errs, errors.New("JWT_SECRET must be at least 32 bytes"))
 	}
@@ -94,7 +97,7 @@ func LoadWorker(getenv func(string) string) (Worker, error) {
 	}
 	if v := getenv("WORKER_CONCURRENCY"); v != "" {
 		n, err := strconv.Atoi(v)
-		// 65535 là giới hạn của prefetch trong AMQP.
+		// 65535 is the prefetch limit in AMQP.
 		if err != nil || n < 1 || n > 65535 {
 			l.errs = append(l.errs, errors.New("WORKER_CONCURRENCY must be between 1 and 65535"))
 		}
@@ -103,7 +106,7 @@ func LoadWorker(getenv func(string) string) (Worker, error) {
 	return c, errors.Join(l.errs...)
 }
 
-// LoadReplay dành cho lệnh replay-dead, chỉ nói chuyện với RabbitMQ.
+// LoadReplay is for the replay-dead command, which only talks to RabbitMQ.
 func LoadReplay(getenv func(string) string) (rabbitMQURL string, err error) {
 	l := loader{getenv: getenv}
 	rabbitMQURL = l.required("RABBITMQ_URL")

@@ -50,7 +50,7 @@ const defaults: Record<string, Handler> = {
   'GET /api/tickets/counts': () => json({ counts: { open: 3, pending: 1, closed: 12 } }),
 }
 
-// Khoá có dạng "GET /api/tickets"; query string được đọc từ url trong handler.
+// Keys look like "GET /api/tickets"; the query string is read from the url inside the handler.
 export function mockApi(routes: Record<string, Handler>) {
   const fetchMock = vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, 'http://localhost')
@@ -63,7 +63,7 @@ export function mockApi(routes: Record<string, Handler>) {
   return fetchMock
 }
 
-// Cho test đọc được URL hiện tại.
+// Lets tests read the current URL.
 function LocationProbe() {
   const { pathname, search } = useLocation()
   return <output data-testid="location">{pathname + search}</output>

@@ -16,7 +16,7 @@ export function ProtectedRoute() {
     )
   }
   if (me.data === null) {
-    // Giữ cả query (hộp, từ khoá) để đăng nhập xong quay lại đúng chỗ.
+    // Keep the whole query (box, search text) so the user returns to the same place after signing in.
     return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
   }
   if (me.data === undefined) {

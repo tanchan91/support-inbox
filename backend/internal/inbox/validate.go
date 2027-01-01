@@ -29,7 +29,8 @@ func (in ReplyInput) normalize() (ReplyInput, error) {
 	return in, nil
 }
 
-// preview gộp khoảng trắng rồi cắt theo rune, không cắt đôi ký tự tiếng Việt.
+// preview collapses whitespace, then truncates by runes so that no Vietnamese character
+// is cut in half.
 func preview(body string) string {
 	s := []rune(strings.Join(strings.Fields(body), " "))
 	if len(s) > previewRunes {

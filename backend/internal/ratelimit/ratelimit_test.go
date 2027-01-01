@@ -49,7 +49,7 @@ func TestAllow(t *testing.T) {
 			t.Fatalf("attempt %d blocked", i+1)
 		}
 	}
-	// Cổng khác vẫn là cùng một IP.
+	// A different port is still the same IP.
 	if retryAfter, ok := l.Allow(request("10.0.0.1:2000", ""), "a@example.com"); ok || retryAfter != time.Minute {
 		t.Fatalf("6th attempt: ok=%v retryAfter=%v", ok, retryAfter)
 	}

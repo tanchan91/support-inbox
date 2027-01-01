@@ -1,5 +1,5 @@
-// Package realtime đưa thông báo "ticket đã đổi" từ nơi ghi dữ liệu, qua Redis
-// pub/sub, tới trình duyệt đang mở WebSocket.
+// Package realtime carries "ticket changed" notifications from where data is written,
+// through Redis pub/sub, to browsers with an open WebSocket.
 package realtime
 
 import (
@@ -11,13 +11,15 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// Channel là kênh Redis chung của api và worker.
+// Channel is the Redis channel shared by api and worker.
 const Channel = "tickets.events"
 
-// publishTimeout nhỏ vì người dùng đang chờ phản hồi của thao tác đã ghi xong.
+// publishTimeout is small because the user is waiting for the response to an operation
+// that has already been written.
 const publishTimeout = 300 * time.Millisecond
 
-// event cố ý không chứa nội dung: trình duyệt nhận được thì tải lại qua API.
+// event deliberately carries no content: on receiving it, the browser reloads through
+// the API.
 type event struct {
 	Type     string `json:"type"`
 	TicketID int64  `json:"ticketId,omitempty"`
@@ -33,9 +35,11 @@ func NewPublisher(rdb *redis.Client, channel string, logger *slog.Logger) *Publi
 	return &Publisher{rdb: rdb, channel: channel, logger: logger}
 }
 
-// TicketChanged không trả lỗi: sự kiện chỉ là lời nhắc, mất thì polling bù lại.
+// TicketChanged returns no error: the event is only a hint, and if it is lost, polling
+// makes up for it.
 func (p *Publisher) TicketChanged(ctx context.Context, ticketID int64) {
-	// Dữ liệu đã ghi xong, nên client ngắt kết nối không được huỷ luôn thông báo.
+	// The data is already written, so a client disconnect must not cancel the
+	// notification too.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), publishTimeout)
 	defer cancel()
 	payload, err := json.Marshal(event{Type: "ticket.changed", TicketID: ticketID})

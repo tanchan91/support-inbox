@@ -3,7 +3,7 @@ import { ApiError } from './client'
 
 export const ME_KEY = ['me'] as const
 
-// Xoá người dùng và toàn bộ dữ liệu đã cache; ProtectedRoute sẽ tự chuyển về /login.
+// Clear the user and all cached data; ProtectedRoute will redirect to /login by itself.
 export function endSession(queryClient: QueryClient) {
   queryClient.setQueryData(ME_KEY, null)
   queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== ME_KEY[0] })
@@ -11,7 +11,7 @@ export function endSession(queryClient: QueryClient) {
 
 export function createQueryClient(defaultOptions?: DefaultOptions): QueryClient {
   function handleError(error: Error) {
-    // invalid_credentials là sai mật khẩu ở form đăng nhập, không phải hết phiên.
+    // invalid_credentials means a wrong password on the login form, not an expired session.
     if (error instanceof ApiError && error.status === 401 && error.code !== 'invalid_credentials') {
       endSession(queryClient)
     }
@@ -22,7 +22,7 @@ export function createQueryClient(defaultOptions?: DefaultOptions): QueryClient 
     mutationCache: new MutationCache({ onError: handleError }),
     defaultOptions: defaultOptions ?? {
       queries: {
-        // Lỗi 4xx thử lại cũng vô ích.
+        // Retrying a 4xx error is pointless too.
         retry: (failureCount, error) => {
           const isClientError = error instanceof ApiError && error.status >= 400 && error.status < 500
           return !isClientError && failureCount < 2

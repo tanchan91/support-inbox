@@ -11,7 +11,7 @@ import (
 
 var ErrInvalidCredentials = errors.New("invalid credentials")
 
-// UserStore là phần của Repo mà service và middleware cần.
+// UserStore is the part of Repo that the service and middleware need.
 type UserStore interface {
 	FindByEmail(ctx context.Context, email string) (User, error)
 	FindByID(ctx context.Context, id int64) (User, error)
@@ -33,7 +33,7 @@ func NewService(users UserStore) (*Service, error) {
 func (s *Service) Login(ctx context.Context, email, password string) (User, error) {
 	user, err := s.users.FindByEmail(ctx, normalizeEmail(email))
 	if errors.Is(err, ErrUserNotFound) {
-		// Vẫn chạy bcrypt để thời gian phản hồi không tiết lộ email nào tồn tại.
+		// Run bcrypt anyway so the response time does not reveal which emails exist.
 		_ = bcrypt.CompareHashAndPassword(s.dummyHash, []byte(password))
 		return User{}, ErrInvalidCredentials
 	}
@@ -46,7 +46,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (User, erro
 	return user, nil
 }
 
-// Seed tạo tài khoản nhân viên đầu tiên nếu chưa có.
+// Seed creates the first agent account if it does not exist yet.
 func Seed(ctx context.Context, repo *Repo, email, password, name string) error {
 	email = normalizeEmail(email)
 	if name == "" {

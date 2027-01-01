@@ -28,14 +28,14 @@ func (t *Tokens) Issue(userID int64) (string, error) {
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(t.secret)
 }
 
-// Verify trả về id người dùng và hạn của phiên nếu token hợp lệ.
+// Verify returns the user id and the session expiry if the token is valid.
 func (t *Tokens) Verify(token string) (userID int64, expiresAt time.Time, err error) {
 	var claims jwt.RegisteredClaims
 	_, err = jwt.ParseWithClaims(token, &claims,
 		func(*jwt.Token) (any, error) { return t.secret, nil },
-		// Chốt thuật toán: không để header của token tự quyết định cách kiểm tra.
+		// Pin the algorithm: do not let the token header decide how it is verified.
 		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
-		// Mặc định thư viện chấp nhận token không có exp, tức là sống mãi.
+		// By default the library accepts a token without exp, which would live forever.
 		jwt.WithExpirationRequired(),
 		jwt.WithTimeFunc(t.now),
 	)

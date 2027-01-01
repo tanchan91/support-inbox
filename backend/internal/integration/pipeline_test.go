@@ -30,22 +30,23 @@ type queues struct {
 	app      *app
 	topology broker.Topology
 	client   *broker.Client
-	intake   string // URL của intake
+	intake   string // intake URL
 	channel  *amqp.Channel
 }
 
-// newQueues dựng intake và bộ queue riêng của test. url khác rỗng để đi qua proxy.
+// newQueues sets up intake and the test's own queues. Pass a non-empty url to go
+// through a proxy.
 func newQueues(t *testing.T, a *app, url string) *queues {
 	t.Helper()
 	direct := env(t, "TEST_RABBITMQ_URL")
 	if url == "" {
 		url = direct
 	}
-	// Chờ thử lại ngắn để không phải đợi hàng phút như thật.
+	// Short retry delays so we do not wait for minutes as in real use.
 	delay := 100 * time.Millisecond
 	topology := broker.Topology{Prefix: a.name + ".", RetryDelays: []time.Duration{delay, delay, delay, delay}}
 
-	// Kết nối riêng của test, dùng để soi queue và dọn dẹp.
+	// The test's own connection, used to inspect the queues and clean up.
 	conn, err := amqp.Dial(direct)
 	must(t, err)
 	t.Cleanup(func() { _ = conn.Close() })
@@ -78,10 +79,10 @@ func newQueues(t *testing.T, a *app, url string) *queues {
 	return &queues{app: a, topology: topology, client: client, intake: srv.URL, channel: channel}
 }
 
-// receiver đếm số lần worker gọi và cho phép giả lập lỗi tạm thời.
+// receiver counts the worker's calls and can simulate temporary failures.
 type receiver struct {
 	service  *inbox.Service
-	failures atomic.Int32 // số lần gọi tiếp theo sẽ lỗi
+	failures atomic.Int32 // how many of the next calls will fail
 	calls    atomic.Int32
 
 	mu       sync.Mutex
@@ -99,7 +100,7 @@ func (r *receiver) ReceiveInbound(ctx context.Context, in inbound.Message, at ti
 	return r.service.ReceiveInbound(ctx, in, at)
 }
 
-// startWorker chạy consumer thật và dừng nó trước khi dọn queue.
+// startWorker runs a real consumer and stops it before the queues are cleaned up.
 func (q *queues) startWorker(t *testing.T) *receiver {
 	t.Helper()
 	r := &receiver{service: q.app.inbox}
@@ -117,7 +118,7 @@ func (q *queues) startWorker(t *testing.T) *receiver {
 	return r
 }
 
-// send gọi webhook của intake và trả về status.
+// send calls the intake webhook and returns the status.
 func (q *queues) send(t *testing.T, msg inbound.Message) int {
 	t.Helper()
 	body, err := json.Marshal(msg)
@@ -132,7 +133,7 @@ func (q *queues) send(t *testing.T, msg inbound.Message) int {
 	return resp.StatusCode
 }
 
-// publish gửi thẳng vào queue chính, khi test cần điều khiển nội dung.
+// publish sends straight to the main queue, for when a test needs to control the content.
 func (q *queues) publish(t *testing.T, body []byte) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -149,7 +150,7 @@ func envelope(t *testing.T, msg inbound.Message, at time.Time) []byte {
 	return body
 }
 
-// take chờ và lấy một tin khỏi queue.
+// take waits for a message and removes it from the queue.
 func (q *queues) take(t *testing.T, queue string) amqp.Delivery {
 	t.Helper()
 	var d amqp.Delivery
@@ -170,7 +171,7 @@ func (q *queues) depth(t *testing.T, queue string) int {
 	return info.Messages
 }
 
-// waitMessages chờ tới khi ticket duy nhất có đủ n tin và trả về các tin.
+// waitMessages waits until the only ticket has n messages and returns its id.
 func (a *app) waitMessages(t *testing.T, n int) (ticketID int64) {
 	t.Helper()
 	eventually(t, func() bool {
@@ -219,12 +220,12 @@ func TestExhaustedRetriesAndReplay(t *testing.T) {
 	a.login(t)
 	q := newQueues(t, a, "")
 	r := q.startWorker(t)
-	r.failures.Store(5) // lần đầu và bốn lần thử lại
+	r.failures.Store(5) // the first attempt and four retries
 
 	q.publish(t, envelope(t, message("m1", "a@example.com"), time.Now()))
 	eventually(t, func() bool { return r.calls.Load() == 5 && q.depth(t, q.topology.Dead()) == 1 })
 
-	// Lấy ra xem header rồi để lại, cho replay-dead chuyển đi.
+	// Take it out to check the headers, then put it back for replay-dead to move.
 	d, ok, err := q.channel.Get(q.topology.Dead(), false)
 	must(t, err)
 	if !ok || d.Headers["x-attempt"] != int32(4) || d.Headers["x-error"] != "processing_failed" ||
@@ -233,7 +234,7 @@ func TestExhaustedRetriesAndReplay(t *testing.T) {
 	}
 	must(t, d.Nack(false, true))
 
-	// Tin hỏng đi thẳng vào dead, không qua worker.
+	// A broken message goes straight to dead: no retry, and the service is never called.
 	q.publish(t, []byte("{not json"))
 	eventually(t, func() bool { return q.depth(t, q.topology.Dead()) == 2 })
 	if n := r.calls.Load(); n != 5 {
@@ -249,7 +250,7 @@ func TestExhaustedRetriesAndReplay(t *testing.T) {
 	}
 	a.waitMessages(t, 1)
 
-	// Tin hỏng quay lại dead và replay không lặp mãi với nó.
+	// The broken message returns to dead, and replay does not loop on it forever.
 	broken := q.take(t, q.topology.Dead())
 	if broken.Headers["x-error"] != "invalid_envelope" || broken.Headers["x-attempt"] != int32(0) || string(broken.Body) != "{not json" {
 		t.Fatalf("broken: %v %q", broken.Headers, broken.Body)
@@ -262,7 +263,7 @@ func TestRedeliveryAfterWorkerDies(t *testing.T) {
 	q := newQueues(t, a, "")
 	q.publish(t, envelope(t, message("m1", "a@example.com"), time.Now()))
 
-	// "Worker" ghi xong database rồi mất kết nối trước khi kịp ack.
+	// A "worker" writes to the database, then loses the connection before it can ack.
 	conn, err := amqp.Dial(env(t, "TEST_RABBITMQ_URL"))
 	must(t, err)
 	ch, err := conn.Channel()
@@ -286,7 +287,7 @@ func TestRedeliveryAfterWorkerDies(t *testing.T) {
 	eventually(t, func() bool { return q.depth(t, q.topology.Main()) == 0 })
 }
 
-// Tin làm worker chết lần nào cũng vậy thì RabbitMQ phải tự bỏ sang dead.
+// When a message kills the worker every time, RabbitMQ must move it to dead on its own.
 func TestDeliveryLimit(t *testing.T) {
 	a := newApp(t, options{})
 	q := newQueues(t, a, "")
@@ -300,7 +301,7 @@ func TestDeliveryLimit(t *testing.T) {
 		must(t, err)
 		_, _, err = ch.Get(q.topology.Main(), false)
 		must(t, err)
-		must(t, ch.Close()) // đóng mà không ack
+		must(t, ch.Close()) // close without acking
 		return q.depth(t, q.topology.Dead()) == 1
 	})
 }
@@ -322,7 +323,7 @@ func TestDuplicateInQueue(t *testing.T) {
 	}
 }
 
-// Publisher phải coi tin không định tuyến được là thất bại.
+// The publisher must treat an unroutable message as a failure.
 func TestPublishUnroutable(t *testing.T) {
 	a := newApp(t, options{})
 	q := newQueues(t, a, "")
@@ -332,7 +333,7 @@ func TestPublishUnroutable(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range 40 {
 		wg.Go(func() {
-			// Xen kẽ queue có thật và không có, để confirm không bị gán nhầm.
+			// Alternate real and missing queues to check confirms are not mixed up.
 			queue, wantErr := q.topology.Main(), false
 			if i%2 == 1 {
 				queue, wantErr = a.name+".missing", true
@@ -347,7 +348,8 @@ func TestPublishUnroutable(t *testing.T) {
 	eventually(t, func() bool { return q.depth(t, q.topology.Main()) == 20 })
 }
 
-// proxy đứng giữa client và RabbitMQ để test cắt mạng mà không đụng tới broker.
+// proxy sits between the client and RabbitMQ so a test can cut the network without
+// touching the broker.
 type proxy struct {
 	url string
 
@@ -393,7 +395,7 @@ func newProxy(t *testing.T) *proxy {
 	return p
 }
 
-// setDown(true) cắt mọi kết nối đang mở và từ chối kết nối mới.
+// setDown(true) cuts all open connections and refuses new ones.
 func (p *proxy) setDown(down bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -429,7 +431,7 @@ func TestReconnect(t *testing.T) {
 		t.Fatalf("503 took %v", took)
 	}
 
-	// Có mạng lại: cả publisher lẫn consumer phải tự phục hồi.
+	// The network is back: both publisher and consumer must recover on their own.
 	p.setDown(false)
 	eventually(t, func() bool { return q.client.Ready(context.Background()) == nil })
 	q.getStatus(t, "/readyz", 200)
@@ -449,7 +451,8 @@ func (q *queues) getStatus(t *testing.T, path string, want int) {
 	}
 }
 
-// Tắt worker giữa chừng: tin đang xử lý phải xong và được ack, tin chưa lấy ở lại queue.
+// Stopping the worker midway: the in-flight message must finish and be acked, and a
+// message not yet taken stays in the queue.
 func TestWorkerDrain(t *testing.T) {
 	a := newApp(t, options{})
 	q := newQueues(t, a, "")
@@ -482,7 +485,7 @@ func TestWorkerDrain(t *testing.T) {
 
 	a.login(t)
 	a.waitMessages(t, 1)
-	// m1 đã ack nên chỉ còn m2.
+	// m1 has been acked, so only m2 is left.
 	eventually(t, func() bool { return q.depth(t, q.topology.Main()) == 1 })
 	d := q.take(t, q.topology.Main())
 	if !strings.Contains(string(d.Body), `"externalId":"m2"`) {

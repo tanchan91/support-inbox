@@ -20,7 +20,7 @@ type event struct {
 	TicketID int64  `json:"ticketId"`
 }
 
-// dial mở WebSocket bằng cookie của a. origin rỗng nghĩa là không gửi header Origin.
+// dial opens a WebSocket with a's cookie. An empty origin means no Origin header is sent.
 func (a *app) dial(origin string) (*websocket.Conn, *http.Response, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -33,7 +33,7 @@ func (a *app) dial(origin string) (*websocket.Conn, *http.Response, error) {
 
 func (a *app) connect(t *testing.T) *websocket.Conn {
 	t.Helper()
-	conn, _, err := a.dial(a.url) // cùng host, như trình duyệt
+	conn, _, err := a.dial(a.url) // same host, like a browser
 	must(t, err)
 	t.Cleanup(func() { _ = conn.CloseNow() })
 	if e := read(t, conn); e.Type != "ready" {
@@ -53,7 +53,7 @@ func read(t *testing.T, conn *websocket.Conn) event {
 	return e
 }
 
-// readType bỏ qua các sự kiện khác, ví dụ resync của lần đăng ký Redis đầu tiên.
+// readType skips other events, such as the resync from the first Redis subscription.
 func readType(t *testing.T, conn *websocket.Conn, kind string) event {
 	t.Helper()
 	for {
@@ -63,7 +63,7 @@ func readType(t *testing.T, conn *websocket.Conn, kind string) event {
 	}
 }
 
-// closeStatus đọc tới khi server đóng kết nối.
+// closeStatus reads until the server closes the connection.
 func closeStatus(t *testing.T, conn *websocket.Conn) websocket.StatusCode {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -86,7 +86,7 @@ func TestPipelineToWebSocket(t *testing.T) {
 		t.Fatalf("status %d", status)
 	}
 	e := readType(t, conn, "ticket.changed")
-	// Sự kiện đến thì dữ liệu đã đọc được ngay.
+	// Once the event arrives, the data can be read right away.
 	if got := a.ticket(t, e.TicketID); got.Subject != "Hỏi m1" {
 		t.Fatalf("ticket: %+v", got)
 	}
@@ -94,7 +94,7 @@ func TestPipelineToWebSocket(t *testing.T) {
 		t.Fatalf("messages: %+v", msgs)
 	}
 
-	// Thao tác của nhân viên cũng được báo.
+	// Agent actions are notified too.
 	path := fmt.Sprintf("/api/tickets/%d", e.TicketID)
 	a.do(t, "POST", path+"/messages", map[string]string{"clientMessageId": "11111111-2222-3333-4444-555555555555", "body": "Chào"}, 201, nil)
 	if got := readType(t, conn, "ticket.changed"); got.TicketID != e.TicketID {
@@ -122,11 +122,12 @@ func TestWebSocketRejects(t *testing.T) {
 	rejected(a.url, 401)
 	a.login(t)
 	rejected("https://evil.example.com", 403)
-	// Cùng máy nhưng khác cổng cũng là khác origin.
+	// The same machine on a different port is also a different origin.
 	rejected("http://127.0.0.1:1", 403)
 }
 
-// Socket phải sống lâu hơn cả WriteTimeout của server lẫn hạn 5 giây của request.
+// The socket must outlive both the server's WriteTimeout and the 5 second request
+// deadline.
 func TestWebSocketOutlivesRequestTimeouts(t *testing.T) {
 	a := newApp(t, options{writeTimeout: time.Second})
 	a.login(t)
@@ -142,7 +143,7 @@ func TestWebSocketOutlivesRequestTimeouts(t *testing.T) {
 }
 
 func TestWebSocketClosesWhenSessionExpires(t *testing.T) {
-	// Lùi đồng hồ của server để phiên vừa cấp chỉ còn sống hai giây.
+	// Set the server clock back so a newly issued session has only two seconds left.
 	a := newApp(t, options{now: func() time.Time { return time.Now().Add(-12*time.Hour + 2*time.Second) }})
 	a.login(t)
 	if got := closeStatus(t, a.connect(t)); got != websocket.StatusPolicyViolation {
@@ -166,11 +167,11 @@ func TestResyncAfterRedisReconnect(t *testing.T) {
 	a := newApp(t, options{})
 	a.login(t)
 	conn := a.connect(t)
-	// Ghi một ticket để biết mọi resync của lần đăng ký đầu đã qua.
+	// Write a ticket to know that any resync from the first subscription has passed.
 	a.receive(t, "m1", "a@example.com")
 	readType(t, conn, "ticket.changed")
 
-	// Chỉ cắt kết nối subscribe của test này.
+	// Cut only this test's subscriber connection.
 	list, err := a.rdb.ClientList(context.Background()).Result()
 	must(t, err)
 	killed := 0
@@ -220,14 +221,14 @@ func TestLoginRateLimit(t *testing.T) {
 	}
 	blocked := login("203.0.113.1", strings.ToUpper(agentEmail), agentPassword)
 	expect(blocked, 429)
-	// Cửa sổ 15 phút đã chạy được vài giây, nhiều ít tuỳ tốc độ máy.
+	// A few seconds of the 15 minute window have passed, depending on machine speed.
 	if seconds, err := strconv.Atoi(blocked.Header.Get("Retry-After")); err != nil || seconds < 840 || seconds > 900 {
 		t.Fatalf("Retry-After %q", blocked.Header.Get("Retry-After"))
 	}
 	expect(login("203.0.113.1", "other@example.com", "wrong"), 401)
 	expect(login("203.0.113.2", agentEmail, agentPassword), 200)
 
-	// Đăng nhập đúng xoá bộ đếm.
+	// A successful login clears the counter.
 	for range 2 {
 		for range 4 {
 			expect(login("203.0.113.3", agentEmail, "wrong"), 401)

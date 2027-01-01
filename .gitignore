@@ -1,8 +1,8 @@
-# Bí mật và cấu hình cục bộ
+# Secrets and local config
 .env
 .env.local
 
-# Phụ thuộc và kết quả build
+# Dependencies and build output
 node_modules/
 dist/
 build/
@@ -14,7 +14,7 @@ bin/
 coverage/
 coverage.out
 
-# Editor và hệ điều hành
+# Editor and operating system
 .idea/
 .vscode/
 *.swp

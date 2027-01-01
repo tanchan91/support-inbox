@@ -136,7 +136,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Khởi chạy stack
-        # Liệt kê tên service chạy lâu dài: migrate chạy một lần và thoát, dễ làm --wait hiểu nhầm.
+        # List only the long-running services: migrate runs once and exits, which --wait can easily misread.
         run: docker compose up --build --wait --wait-timeout 240 web worker
       - name: Kiểm tra web và API
         run: |

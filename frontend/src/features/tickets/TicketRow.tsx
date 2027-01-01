@@ -22,7 +22,7 @@ export function TicketRow({ ticket, search, isSelected, showStatus, now }: Props
   const needsReply = ticket.status === 'open'
   const ref = useRef<HTMLAnchorElement>(null)
 
-  // Khi chuyển ticket bằng J/K, dòng được chọn phải nằm trong tầm nhìn.
+  // When switching tickets with J/K, the selected row must stay in view.
   useEffect(() => {
     if (isSelected) ref.current?.scrollIntoView?.({ block: 'nearest' })
   }, [isSelected])

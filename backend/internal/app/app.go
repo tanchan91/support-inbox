@@ -1,5 +1,5 @@
-// Package app chứa phần khung giống nhau của các tiến trình: lệnh con, tín hiệu
-// tắt, HTTP server và health check.
+// Package app holds the scaffolding that the processes share: subcommands, shutdown
+// signals, the HTTP server and health checks.
 package app
 
 import (
@@ -17,11 +17,12 @@ import (
 	"support-inbox/backend/internal/httpx"
 )
 
-// Command là một việc mà binary làm được. ctx bị huỷ khi nhận SIGINT hoặc SIGTERM.
+// Command is one job the binary can do. ctx is canceled on SIGINT or SIGTERM.
 type Command func(ctx context.Context, logger *slog.Logger) error
 
-// Main chọn lệnh theo tham số đầu tiên; khoá "" là lệnh mặc định.
-// Lệnh healthcheck có sẵn, vì image distroless không có curl để Docker gọi.
+// Main picks a command from the first argument; the key "" is the default command.
+// The healthcheck command is built in, because the distroless image has no curl for
+// Docker to call.
 func Main(commands map[string]Command) {
 	name := ""
 	if len(os.Args) > 1 {
@@ -51,9 +52,9 @@ func Main(commands map[string]Command) {
 	}
 }
 
-// Serve chạy HTTP server tới khi ctx bị huỷ, rồi chờ các request đang chạy.
+// Serve runs the HTTP server until ctx is canceled, then waits for in-flight requests.
 func Serve(ctx context.Context, addr string, handler http.Handler, logger *slog.Logger) error {
-	// Timeout để client chậm không giữ kết nối mãi.
+	// Timeouts so that a slow client cannot hold a connection forever.
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           handler,
@@ -74,7 +75,7 @@ func Serve(ctx context.Context, addr string, handler http.Handler, logger *slog.
 	}
 
 	logger.Info("shutting down")
-	// ctx đã bị huỷ nên cần context mới để chờ request đang chạy.
+	// ctx is already canceled, so we need a new context to wait for in-flight requests.
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
@@ -83,12 +84,13 @@ func Serve(ctx context.Context, addr string, handler http.Handler, logger *slog.
 	return nil
 }
 
-// Check trả lỗi khi một phụ thuộc chưa sẵn sàng.
+// Check returns an error when a dependency is not ready.
 type Check func(context.Context) error
 
-// Health khai báo /healthz và /readyz.
+// Health registers /healthz and /readyz.
 func Health(mux *http.ServeMux, logger *slog.Logger, checks ...Check) {
-	// healthz không đụng phụ thuộc: database chết thì khởi động lại tiến trình cũng vô ích.
+	// healthz does not touch dependencies: if the database is down, restarting the
+	// process does not help.
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
@@ -106,7 +108,8 @@ func Health(mux *http.ServeMux, logger *slog.Logger, checks ...Check) {
 	})
 }
 
-// NotFound để đường dẫn lạ cũng trả lỗi đúng khuôn JSON thay vì text mặc định.
+// NotFound makes unknown paths return an error in the JSON format too, instead of the
+// default text.
 func NotFound(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteError(w, r, httpx.NotFound("Không tìm thấy đường dẫn"))
 }
@@ -116,7 +119,7 @@ func healthcheck() error {
 	if err != nil {
 		return err
 	}
-	// Địa chỉ lắng nghe "mọi interface" không dùng để gọi tới được.
+	// An "all interfaces" listen address cannot be used to connect.
 	if host == "" || host == "0.0.0.0" || host == "::" {
 		host = "127.0.0.1"
 	}

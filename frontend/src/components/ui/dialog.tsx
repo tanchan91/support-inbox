@@ -22,7 +22,7 @@ type Props = {
   children: ReactNode
 }
 
-// Hộp thoại và ngăn kéo dùng chung một thành phần, chỉ khác vị trí.
+// Dialogs and drawers share one component and differ only in position.
 export function Dialog({
   open,
   onOpenChange,
@@ -32,7 +32,7 @@ export function Dialog({
   showHeader = true,
   children,
 }: Props) {
-  // Nhớ phần tử đang focus để trả lại khi đóng, kể cả khi mở bằng phím tắt.
+  // Remember the focused element so focus can return to it on close, even when opened with a shortcut.
   const returnFocus = useRef<HTMLElement | null>(null)
 
   return (

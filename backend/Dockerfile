@@ -8,8 +8,8 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-# Migration đã được nhúng vào binary, không cần copy thư mục migrations.
-# Một image chứa cả ba tiến trình; compose chọn tiến trình bằng entrypoint.
+# Migrations are embedded in the binary, so the migrations folder does not need copying.
+# One image holds all three processes; compose picks one with the entrypoint.
 RUN go build -trimpath -o /out/ ./cmd/...
 
 FROM gcr.io/distroless/static-debian12:nonroot

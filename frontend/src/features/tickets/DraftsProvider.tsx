@@ -1,8 +1,8 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { DraftsContext, type Draft } from './drafts'
 
-// Bản nháp nằm trên các route ticket nên không mất khi chuyển ticket,
-// và bị huỷ khi đăng xuất (provider bị unmount).
+// Drafts live above the ticket routes, so they are kept when switching tickets,
+// and discarded on sign-out (the provider is unmounted).
 export function DraftsProvider({ children }: { children: ReactNode }) {
   const [drafts, setDrafts] = useState<Record<number, Draft>>({})
 

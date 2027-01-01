@@ -1,4 +1,4 @@
-// Command intake nhận tin từ kênh ngoài và đưa vào RabbitMQ.
+// Command intake receives messages from external channels and puts them into RabbitMQ.
 package main
 
 import (

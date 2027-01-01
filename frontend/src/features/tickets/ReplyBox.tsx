@@ -20,7 +20,7 @@ export function ReplyBox({ ticketId }: { ticketId: number }) {
 
   function submit() {
     if (!canSend || isBusy()) return
-    // randomUUID chỉ có trong secure context (HTTPS hoặc localhost).
+    // randomUUID is only available in a secure context (HTTPS or localhost).
     const attempt =
       draft.attempt?.body === draft.body
         ? draft.attempt
@@ -36,7 +36,7 @@ export function ReplyBox({ ticketId }: { ticketId: number }) {
 
   function handleKeyDown(event: KeyboardEvent) {
     if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return
-    // Bộ gõ tiếng Việt đang ghép chữ, hoặc phím bị giữ: không gửi.
+    // The Vietnamese input method is still composing text, or the key is held down: do not send.
     if (event.nativeEvent.isComposing || event.repeat) return
     event.preventDefault()
     submit()
@@ -44,7 +44,7 @@ export function ReplyBox({ ticketId }: { ticketId: number }) {
 
   return (
     <form onSubmit={handleSubmit} className="shrink-0 overflow-hidden border-t bg-background px-2 py-3 [scrollbar-gutter:stable_both-edges] md:px-4">
-      {/* Cùng cột 760px và cùng lề với vùng tin nhắn phía trên. */}
+      {/* Same 760px column and same margins as the message area above. */}
       <div className="mx-auto max-w-[760px]">
         {error && <ErrorNotice className="mb-2" error={error} onRetry={canSend ? submit : undefined} />}
         <div className="rounded-lg border border-control focus-within:outline-2 focus-within:outline-primary">

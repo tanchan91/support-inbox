@@ -9,10 +9,11 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
-// Consume gọi handle cho từng tin, tối đa prefetch tin cùng lúc, và tự đăng ký
-// lại khi mất kết nối. handle phải ack hoặc nack tin.
+// Consume calls handle for each message, at most prefetch messages at a time, and
+// subscribes again when the connection is lost. handle must ack or nack the message.
 //
-// Khi ctx bị huỷ: ngừng lấy tin mới, chờ các handle đang chạy xong rồi mới trả về.
+// When ctx is canceled, it stops taking new messages and waits for the running handle
+// calls to finish before returning.
 func (c *Client) Consume(ctx context.Context, queue string, prefetch int, handle func(amqp.Delivery)) {
 	var retry backoff
 	for ctx.Err() == nil {
@@ -30,12 +31,14 @@ func (c *Client) consumeOnce(ctx context.Context, queue string, prefetch int, ha
 	if err != nil {
 		return err
 	}
-	// Ack phải gửi trên đúng channel đã giao tin, nên chỉ đóng sau khi mọi handle xong.
+	// An ack must go on the channel that delivered the message, so close the channel
+	// only after every handle call is done.
 	defer ch.Close()
 	if err := c.topology.declare(ch); err != nil {
 		return err
 	}
-	// Broker không giao quá prefetch tin chưa ack, đó cũng là số goroutine tối đa.
+	// The broker delivers at most prefetch unacked messages, which is also the maximum
+	// number of goroutines.
 	if err := ch.Qos(prefetch, 0, false); err != nil {
 		return fmt.Errorf("qos: %w", err)
 	}
@@ -43,13 +46,15 @@ func (c *Client) consumeOnce(ctx context.Context, queue string, prefetch int, ha
 	if err != nil {
 		return fmt.Errorf("consume: %w", err)
 	}
-	// Đã đăng ký được: lần mất kết nối sau lại thử từ khoảng chờ ngắn nhất.
+	// Subscribed successfully: after the next disconnect, start again from the shortest
+	// wait.
 	*retry = backoff{}
 
 	var running sync.WaitGroup
 	defer running.Wait()
 	for d := range deliveries {
-		// Đang tắt: tin còn sót không ack, RabbitMQ sẽ giao lại khi channel đóng.
+		// Shutting down: leave the remaining messages unacked, and RabbitMQ will
+		// redeliver them when the channel closes.
 		if ctx.Err() != nil {
 			continue
 		}

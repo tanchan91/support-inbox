@@ -9,7 +9,7 @@ import (
 	"support-inbox/backend/internal/httpx"
 )
 
-// Routes được cả cmd/intake và integration test dùng.
+// Routes is used by both cmd/intake and the integration tests.
 func Routes(token string, client *broker.Client, topology broker.Topology, logger *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	app.Health(mux, logger, client.Ready)

@@ -1,4 +1,4 @@
-// Kiểu dữ liệu theo docs/api.md
+// Data types, following docs/api.md
 export type User = { id: number; email: string; name: string }
 
 export type TicketStatus = 'open' | 'pending' | 'closed'

@@ -3,7 +3,7 @@ import type { TicketStatus } from '@/api/types'
 import { cn } from '@/lib/cn'
 import { STATUS_LABELS } from './labels'
 
-// Mỗi trạng thái khác nhau cả ở hình lẫn chữ, không chỉ ở màu.
+// Each status differs in both shape and text, not only in color.
 export function StatusBadge({ status }: { status: TicketStatus }) {
   return (
     <span

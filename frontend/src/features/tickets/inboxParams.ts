@@ -12,7 +12,7 @@ export const BOXES: { value: Box; label: string; icon: LucideIcon }[] = [
   { value: 'all', label: 'Tất cả', icon: Inbox },
 ]
 
-// "?box=..." cho một hộp, giữ nguyên các tham số khác. Hộp mặc định không cần ghi vào URL.
+// "?box=..." for one box, other parameters are kept as they are. The default box does not need to be written in the URL.
 export function searchForBox(params: URLSearchParams, box: Box): string {
   const next = new URLSearchParams(params)
   if (box === 'open') next.delete('box')
@@ -21,7 +21,7 @@ export function searchForBox(params: URLSearchParams, box: Box): string {
   return text ? `?${text}` : ''
 }
 
-// Hộp đang xem và từ khoá nằm trên URL: tải lại, quay lại, gửi link đều giữ nguyên.
+// The box being viewed and the search text live in the URL, so reloading, going back and sharing the link all keep them.
 export function useInboxParams() {
   const [params, setParams] = useSearchParams()
   const box = BOXES.find((item) => item.value === params.get('box'))?.value ?? 'open'

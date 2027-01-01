@@ -10,24 +10,27 @@ import (
 	"support-inbox/backend/internal/broker"
 )
 
-// ReplayDead đưa các tin đang nằm trong queue dead về queue chính và trả về số lượng.
+// ReplayDead moves the messages in the dead queue back to the main queue and returns how
+// many it moved.
 func ReplayDead(ctx context.Context, client *broker.Client, topology broker.Topology) (int, error) {
-	// Lệnh chạy tay: báo lỗi sớm thay vì chờ mãi khi RabbitMQ không chạy.
+	// This command is run by hand: fail early instead of waiting forever when RabbitMQ
+	// is not running.
 	connectCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	ch, err := client.Channel(connectCtx)
 	if err != nil {
 		return 0, err
 	}
-	// Đóng channel sẽ trả lại queue mọi tin đã lấy mà chưa ack.
+	// Closing the channel returns to the queue every message taken but not acked.
 	defer ch.Close()
 
 	queue, err := ch.QueueDeclarePassive(topology.Dead(), true, false, false, false, nil)
 	if err != nil {
 		return 0, fmt.Errorf("inspect dead queue: %w", err)
 	}
-	// Chỉ chuyển số tin có lúc bắt đầu: tin hỏng vừa replay có thể quay lại dead
-	// ngay, lấy tới khi queue rỗng sẽ lặp mãi.
+	// Move only the number of messages present at the start: a replayed broken message
+	// can return to dead right away, so reading until the queue is empty would loop
+	// forever.
 	moved := 0
 	for moved < queue.Messages {
 		d, ok, err := ch.Get(topology.Dead(), false)
@@ -55,7 +58,8 @@ func ReplayDead(ctx context.Context, client *broker.Client, topology broker.Topo
 	return moved, nil
 }
 
-// republish đặt hạn cho từng tin, không đặt cho cả lệnh: queue dead có thể rất dài.
+// republish sets a deadline per message, not for the whole command: the dead queue can
+// be very long.
 func republish(ctx context.Context, client *broker.Client, queue string, msg amqp.Publishing) error {
 	ctx, cancel := context.WithTimeout(ctx, publishTimeout)
 	defer cancel()

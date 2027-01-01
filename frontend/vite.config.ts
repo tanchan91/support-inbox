@@ -11,7 +11,7 @@ export default defineConfig({
   build: {
     rolldownOptions: {
       output: {
-        // Tách React thành file riêng: ít đổi nên trình duyệt cache được lâu.
+        // Split React into its own file: it changes rarely, so the browser can cache it for a long time.
         codeSplitting: {
           groups: [{ name: 'react', test: /node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/ }],
         },
@@ -19,9 +19,9 @@ export default defineConfig({
     },
   },
   server: {
-    // Khi dev, chuyển /api sang backend để cookie cùng origin như production.
-    // Dùng dạng object để giữ nguyên Host: dạng chuỗi tự bật changeOrigin, khi đó
-    // server thấy Origin khác Host và từ chối WebSocket.
+    // In dev, proxy /api to the backend so the cookie has the same origin as in production.
+    // Use the object form to keep the Host header as is: the string form turns on changeOrigin, and then
+    // the server sees an Origin that differs from Host and rejects the WebSocket.
     proxy: { '/api': { target: 'http://localhost:8080', ws: true } },
   },
   test: {

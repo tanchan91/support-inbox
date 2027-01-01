@@ -7,14 +7,15 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
-// DefaultRetryDelays là các mức chờ trong docs/messaging.md.
+// DefaultRetryDelays are the delay levels in docs/messaging.md.
 var DefaultRetryDelays = []time.Duration{5 * time.Second, 30 * time.Second, 2 * time.Minute, 10 * time.Minute}
 
-// deliveryLimit là số lần RabbitMQ giao lại một tin chưa được ack trước khi bỏ sang dead.
+// deliveryLimit is how many times RabbitMQ redelivers an unacked message before moving
+// it to dead.
 const deliveryLimit = 10
 
-// Topology là bộ queue nhận tin. Prefix và RetryDelays đổi được để test chạy
-// cách ly và không phải chờ hàng phút.
+// Topology is the set of queues that receive messages. Prefix and RetryDelays can be
+// changed so tests run in isolation and do not have to wait for minutes.
 type Topology struct {
 	Prefix      string
 	RetryDelays []time.Duration
@@ -24,14 +25,14 @@ func (t Topology) Main() string { return t.Prefix + "inbound.messages" }
 
 func (t Topology) Dead() string { return t.Prefix + "inbound.dead" }
 
-// Retry trả tên queue chờ cho lần thử lại thứ n, bắt đầu từ 1.
+// Retry returns the name of the wait queue for the nth retry, starting at 1.
 func (t Topology) Retry(n int) string { return fmt.Sprintf("%sinbound.retry.%d", t.Prefix, n) }
 
-// declare tạo các queue; gọi lại nhiều lần không sao. Queue đích phải có trước
-// queue trỏ dead-letter vào nó.
+// declare creates the queues; calling it repeatedly is safe. A target queue must exist
+// before any queue that dead-letters into it.
 func (t Topology) declare(ch *amqp.Channel) error {
-	// Queue dead mặc định cũng có giới hạn giao lại và không có nơi để chuyển tiếp,
-	// tức là tin sẽ bị xoá nếu replay thất bại nhiều lần. Bỏ giới hạn.
+	// By default the dead queue also has a delivery limit and nowhere to forward to, so
+	// a message would be deleted if replay failed many times. Remove the limit.
 	if err := declareQuorum(ch, t.Dead(), amqp.Table{"x-delivery-limit": -1}); err != nil {
 		return err
 	}
@@ -40,7 +41,7 @@ func (t Topology) declare(ch *amqp.Channel) error {
 	if err := declareQuorum(ch, t.Main(), main); err != nil {
 		return err
 	}
-	// Mỗi mức chờ một queue: RabbitMQ chỉ xét hết hạn ở đầu queue.
+	// One queue per delay level: RabbitMQ only checks expiry at the head of a queue.
 	for i, delay := range t.RetryDelays {
 		args := deadLetterTo(t.Main())
 		args["x-message-ttl"] = delay.Milliseconds()
@@ -51,8 +52,9 @@ func (t Topology) declare(ch *amqp.Channel) error {
 	return nil
 }
 
-// deadLetterTo cấu hình chuyển tin sang queue khác qua default exchange.
-// at-least-once (bắt buộc đi cùng reject-publish) để tin không mất khi đang chuyển.
+// deadLetterTo configures moving messages to another queue through the default
+// exchange. It uses at-least-once (which requires reject-publish) so that no message is
+// lost while being moved.
 func deadLetterTo(queue string) amqp.Table {
 	return amqp.Table{
 		"x-dead-letter-exchange":    "",

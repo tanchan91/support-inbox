@@ -4,7 +4,7 @@ import { api, ApiError } from '@/api/client'
 import { endSession, ME_KEY } from '@/api/queryClient'
 import type { User } from '@/api/types'
 
-// data: User khi đã đăng nhập, null khi chưa.
+// data: the User when signed in, null when not.
 export function useMe() {
   return useQuery({
     queryKey: ME_KEY,

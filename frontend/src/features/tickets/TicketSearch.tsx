@@ -14,7 +14,7 @@ export function TicketSearch() {
   const [seenQ, setSeenQ] = useState(q)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  // URL đổi từ bên ngoài (nút quay lại, mở link) thì ô tìm kiếm đổi theo.
+  // When the URL changes from outside (back button, opened link), the search box follows it.
   if (q !== seenQ) {
     setSeenQ(q)
     setText(q)

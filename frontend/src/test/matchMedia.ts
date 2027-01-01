@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 
-// jsdom không có matchMedia. Trả về hàm để test giả lập hệ thống đổi giao diện.
+// jsdom has no matchMedia. Returns a function so a test can simulate the system changing its theme.
 export function stubMatchMedia({ width, dark = false }: { width: number; dark?: boolean }) {
   let isDark = dark
   const listeners = new Set<() => void>()

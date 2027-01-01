@@ -7,7 +7,7 @@ type Props = {
   children: ReactNode
 }
 
-// children phải là một phần tử nhận được ref (button, a).
+// children must be an element that accepts a ref (button, a).
 export function Tooltip({ label, side = 'bottom', children }: Props) {
   return (
     <Primitive.Root>

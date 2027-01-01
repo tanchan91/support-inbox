@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 
 export type Draft = {
   body: string
-  // Lần gửi gần nhất chưa thành công: gửi lại đúng nội dung này thì dùng lại id cũ.
+  // The last send that did not succeed: sending the same content again reuses the old id.
   attempt?: { clientMessageId: string; body: string }
 }
 

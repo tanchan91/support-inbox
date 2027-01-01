@@ -14,20 +14,20 @@ var (
 	ErrUnsupportedVersion = errors.New("unsupported envelope version")
 )
 
-// Envelope là nội dung một tin trong queue, xem docs/messaging.md.
+// Envelope is the content of a message in the queue, see docs/messaging.md.
 type Envelope struct {
 	Version    int       `json:"version"`
 	ReceivedAt time.Time `json:"receivedAt"`
 	Message    Message   `json:"message"`
 }
 
-// NewEnvelope cắt giờ về mili giây vì MongoDB chỉ lưu tới đó. Nếu PostgreSQL giữ
-// micro giây thì các điều kiện so sánh thời gian của ticket sẽ sai.
+// NewEnvelope truncates the time to milliseconds because MongoDB stores no finer than
+// that. If PostgreSQL kept microseconds, the ticket's time comparisons would be wrong.
 func NewEnvelope(m Message, receivedAt time.Time) Envelope {
 	return Envelope{Version: version, ReceivedAt: receivedAt.UTC().Truncate(time.Millisecond), Message: m}
 }
 
-// DecodeEnvelope đọc body lấy từ queue.
+// DecodeEnvelope reads a body taken from the queue.
 func DecodeEnvelope(body []byte) (Envelope, error) {
 	var e Envelope
 	if err := json.Unmarshal(body, &e); err != nil {
@@ -42,9 +42,10 @@ func DecodeEnvelope(body []byte) (Envelope, error) {
 	return e, nil
 }
 
-// MessageID dùng cho thuộc tính message_id của AMQP. Thuộc tính này dài tối đa
-// 255 byte, còn externalId tiếng Việt có thể dài hơn thế, nên phải cắt bớt.
-// Cắt không ảnh hưởng chống trùng: worker đọc externalId đầy đủ trong body.
+// MessageID is used for the AMQP message_id property. That property is at most 255
+// bytes, and a Vietnamese externalId can be longer than that, so it must be truncated.
+// Truncating does not affect deduplication: the worker reads the full externalId from
+// the body.
 func (e Envelope) MessageID() string {
 	id := e.Message.Channel + ":" + e.Message.ExternalID
 	if len(id) <= 255 {

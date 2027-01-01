@@ -4,13 +4,13 @@ import { FakeWebSocket } from './fakeWebSocket'
 import { stubMatchMedia } from './matchMedia'
 
 beforeEach(() => {
-  // Mặc định: màn hình rộng 1440px, hệ thống dùng giao diện sáng.
+  // Default: a 1440px wide screen, and the system uses the light theme.
   stubMatchMedia({ width: 1440 })
   window.localStorage.clear()
-  // jsdom có WebSocket thật, sẽ cố kết nối ra ngoài.
+  // jsdom has a real WebSocket, which would try to connect to the outside.
   FakeWebSocket.instances = []
   vi.stubGlobal('WebSocket', FakeWebSocket)
-  // cmdk cần hai API này, jsdom chưa có.
+  // cmdk needs these two APIs, which jsdom does not have.
   vi.stubGlobal(
     'ResizeObserver',
     class {

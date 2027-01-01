@@ -1,6 +1,6 @@
-// Package inbound định nghĩa tin khách gửi vào: dữ liệu, quy tắc kiểm tra và
-// phong bì trong queue. Package này cố ý chỉ dùng thư viện chuẩn, để intake
-// không kéo theo driver database.
+// Package inbound defines incoming customer messages: the data, the validation rules and
+// the queue envelope. It deliberately uses only the standard library, so that intake
+// does not pull in database drivers.
 package inbound
 
 import (
@@ -24,7 +24,7 @@ const defaultSubject = "(không có tiêu đề)"
 
 var channelPattern = regexp.MustCompile(`^[a-z0-9_-]+$`)
 
-// Normalize trả về bản đã chuẩn hoá, hoặc ValidationError.
+// Normalize returns a normalized copy, or a ValidationError.
 func (m Message) Normalize() (Message, error) {
 	m.CustomerEmail = strings.ToLower(strings.TrimSpace(m.CustomerEmail))
 	m.CustomerName = strings.TrimSpace(m.CustomerName)
@@ -44,7 +44,7 @@ func (m Message) Normalize() (Message, error) {
 		errs["channel"] = "chỉ gồm a-z, 0-9, _ và -"
 	}
 	if errs["customerEmail"] == "" {
-		// So Address với chuỗi gốc để loại dạng "Tên <a@b.com>".
+		// Compare Address with the original string to reject the "Name <a@b.com>" form.
 		addr, err := mail.ParseAddress(m.CustomerEmail)
 		if err != nil || addr.Address != m.CustomerEmail {
 			errs["customerEmail"] = "email không hợp lệ"
@@ -56,12 +56,12 @@ func (m Message) Normalize() (Message, error) {
 	return m, nil
 }
 
-// ValidationError là lỗi theo từng trường.
+// ValidationError holds the errors per field.
 type ValidationError map[string]string
 
 func (ValidationError) Error() string { return "validation failed" }
 
-// CheckText ghi lỗi cho trường rỗng, quá dài hoặc chứa byte 0.
+// CheckText records an error for a field that is empty, too long or contains a 0 byte.
 func (e ValidationError) CheckText(field, value string, maxRunes int) {
 	switch {
 	case strings.TrimSpace(value) == "":
@@ -69,7 +69,7 @@ func (e ValidationError) CheckText(field, value string, maxRunes int) {
 	case utf8.RuneCountInString(value) > maxRunes:
 		e[field] = "tối đa " + strconv.Itoa(maxRunes) + " ký tự"
 	case strings.ContainsRune(value, 0):
-		// PostgreSQL không lưu được byte 0; chặn ở đây để trả 400 thay vì 500.
+		// PostgreSQL cannot store a 0 byte; reject it here to return 400 instead of 500.
 		e[field] = "chứa ký tự không hợp lệ"
 	}
 }

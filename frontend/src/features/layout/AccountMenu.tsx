@@ -22,13 +22,13 @@ export function AccountMenu({ compact, onOpenShortcuts }: { compact: boolean; on
   if (!user) return null
 
   function openShortcuts() {
-    // Mục menu sắp biến mất, nên đưa focus về nút tài khoản để hộp thoại trả lại đúng chỗ.
+    // The menu item is about to disappear, so move focus to the account button for the dialog to return focus to.
     triggerRef.current?.focus()
     onOpenShortcuts()
   }
 
   return (
-    // modal={false}: mở hộp thoại từ menu không bị khoá chuột.
+    // modal={false}: opening the dialog from the menu does not lock the mouse.
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger
         ref={triggerRef}

@@ -21,7 +21,8 @@ function isYesterday(date: Date, now: Date) {
   return isSameDay(date, yesterday)
 }
 
-// Thời gian ngắn gọn cho danh sách: "vừa xong", "5 phút", "3 giờ", "Hôm qua", "12 thg 3".
+// Short relative time for the list: under a minute shows as just now, then minutes, hours, yesterday,
+// or the day and month for older dates (with the year when it is not the current year).
 export function formatRelative(iso: string, now: number): string {
   const date = new Date(iso)
   const today = new Date(now)
@@ -34,7 +35,8 @@ export function formatRelative(iso: string, now: number): string {
   return date.getFullYear() === today.getFullYear() ? short : `${short}, ${date.getFullYear()}`
 }
 
-// Mốc thời gian trong vùng thông tin: "Hôm nay, 07:44", "12 thg 3, 07:44".
+// Timestamp in the info section: today's date shows as today, otherwise the day and month (plus the year
+// for older years), followed by the clock time.
 export function formatStamp(iso: string, now: number): string {
   const date = new Date(iso)
   const today = new Date(now)
@@ -45,7 +47,7 @@ export function formatStamp(iso: string, now: number): string {
   return `${day}, ${formatClock(iso)}`
 }
 
-// Nhãn ngăn cách ngày trong hội thoại.
+// Day separator label in the conversation.
 export function formatDay(iso: string, now: number): string {
   const date = new Date(iso)
   const today = new Date(now)

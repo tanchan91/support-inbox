@@ -1,6 +1,6 @@
 import { splitLinks } from '@/lib/linkify'
 
-// Nội dung được render thành node React, không bao giờ chèn HTML.
+// Content is rendered as React nodes, never as injected HTML.
 export function MessageBody({ body }: { body: string }) {
   return splitLinks(body).map((part, index) =>
     part.href ? (

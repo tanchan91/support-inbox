@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 
-// Khoá là event.key viết thường ("j", "/", "?"), hoặc "mod+k" cho Ctrl/⌘+K.
+// Keys are event.key in lowercase ("j", "/", "?"), or "mod+k" for Ctrl/⌘+K.
 type Shortcuts = Record<string, () => void>
 
 const TYPING = 'input, textarea, select, [contenteditable="true"]'
@@ -9,7 +9,7 @@ const OVERLAY = '[role="dialog"], [role="alertdialog"], [role="menu"]'
 export function useShortcuts(shortcuts: Shortcuts) {
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      // isComposing: đang gõ dở bằng bộ gõ tiếng Việt.
+      // isComposing: the user is mid-composition with a Vietnamese input method.
       if (event.defaultPrevented || event.isComposing || event.altKey) return
       if (document.querySelector(OVERLAY)) return
 

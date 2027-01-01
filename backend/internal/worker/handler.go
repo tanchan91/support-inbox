@@ -1,4 +1,4 @@
-// Package worker xử lý tin lấy từ queue và quyết định tin lỗi đi đâu.
+// Package worker processes messages from the queue and decides where failed ones go.
 package worker
 
 import (
@@ -40,7 +40,7 @@ type Handler struct {
 	publisher Publisher
 	topology  broker.Topology
 	logger    *slog.Logger
-	// nackPause để tin không gửi chuyển đi được không quay vòng liên tục.
+	// nackPause keeps a message that could not be moved from looping nonstop.
 	nackPause time.Duration
 }
 
@@ -48,8 +48,8 @@ func New(receiver Receiver, publisher Publisher, topology broker.Topology, logge
 	return &Handler{receiver: receiver, publisher: publisher, topology: topology, logger: logger, nackPause: time.Second}
 }
 
-// Handle xử lý một tin rồi ack, chuyển sang retry/dead, hoặc nack.
-// Không nhận ctx: lúc tắt tiến trình, tin đang xử lý vẫn phải được làm cho xong.
+// Handle processes one message, then acks it, moves it to retry/dead, or nacks it.
+// It takes no ctx: during shutdown, a message being processed must still be finished.
 func (h *Handler) Handle(d amqp.Delivery) {
 	logger := h.logger.With("message_id", d.MessageId, "correlation_id", d.CorrelationId)
 
@@ -63,10 +63,11 @@ func (h *Handler) Handle(d amqp.Delivery) {
 	queue, headers := h.route(d, err)
 	logger.Warn("message failed", "error", err, "next_queue", queue)
 
-	// Context riêng: hạn xử lý có thể đã hết, đúng là lý do tin thất bại.
+	// A separate context: the processing deadline may have passed, which can be the very
+	// reason the message failed.
 	ctx, cancel := context.WithTimeout(context.Background(), publishTimeout)
 	defer cancel()
-	// Chỉ ack bản gốc sau khi bản mới đã được xác nhận, để không lúc nào tin biến mất.
+	// Ack the original only after the new copy is confirmed, so the message is never lost.
 	err = h.publisher.Publish(ctx, queue, amqp.Publishing{
 		ContentType:   d.ContentType,
 		MessageId:     d.MessageId,
@@ -86,7 +87,8 @@ func (h *Handler) Handle(d amqp.Delivery) {
 }
 
 func (h *Handler) process(body []byte) (result inbox.Received, err error) {
-	// Một tin gây panic không được làm chết cả tiến trình và các tin đang xử lý.
+	// A message that causes a panic must not kill the process and the other messages
+	// being processed.
 	defer func() {
 		if p := recover(); p != nil {
 			h.logger.Error("panic", "panic", p, "stack", string(debug.Stack()))
@@ -102,7 +104,8 @@ func (h *Handler) process(body []byte) (result inbox.Received, err error) {
 	return h.receiver.ReceiveInbound(ctx, envelope.Message, envelope.ReceivedAt)
 }
 
-// classify trả về tên lỗi ngắn (không chứa nội dung tin) và cho biết thử lại có ích không.
+// classify returns a short error name (with no message content) and says whether
+// the failure is permanent, meaning a retry would not help.
 func classify(err error) (kind string, permanent bool) {
 	var invalid inbound.ValidationError
 	switch {
@@ -121,7 +124,7 @@ func classify(err error) (kind string, permanent bool) {
 	}
 }
 
-// route chọn queue tiếp theo cho tin lỗi và header đi kèm.
+// route picks the next queue for a failed message, and the headers to send with it.
 func (h *Handler) route(d amqp.Delivery, err error) (queue string, headers amqp.Table) {
 	n := attempt(d.Headers)
 	kind, permanent := classify(err)
@@ -135,13 +138,14 @@ func (h *Handler) route(d amqp.Delivery, err error) (queue string, headers amqp.
 	}
 }
 
-// attempt đọc số lần đã thử lại; tin mới chưa có header này.
+// attempt reads the number of retries so far; a new message does not have this header.
 func attempt(headers amqp.Table) int {
 	n, _ := headers[headerAttempt].(int32)
 	return max(int(n), 0)
 }
 
-// ack lỗi (mất kết nối) thì tin được giao lại và bị nhận ra là trùng.
+// ack: if it fails (connection lost), the message is redelivered and recognized as a
+// duplicate.
 func (h *Handler) ack(d amqp.Delivery, logger *slog.Logger) {
 	if err := d.Ack(false); err != nil {
 		logger.Warn("ack", "error", err)

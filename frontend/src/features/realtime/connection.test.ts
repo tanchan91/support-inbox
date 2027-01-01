@@ -22,7 +22,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-// Đứt kết nối rồi kiểm tra lần nối lại diễn ra đúng sau delayMs.
+// After a drop, check that the reconnect happens right after delayMs.
 function expectRetryAfter(delayMs: number) {
   const before = count()
   FakeWebSocket.last.drop()
@@ -85,7 +85,7 @@ describe('kết nối real time', () => {
     visibility.mockReturnValue('visible')
     document.dispatchEvent(new Event('visibilitychange'))
     expect(count()).toBe(3)
-    // Lịch hẹn cũ đã bị huỷ, không mở thêm socket thứ hai.
+    // The old scheduled retry was cancelled, so no second socket is opened.
     vi.advanceTimersByTime(60_000)
     expect(count()).toBe(3)
   })

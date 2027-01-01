@@ -12,7 +12,7 @@ import { useInboxParams } from './inboxParams'
 import { useCustomerTickets } from './queries'
 import { StatusBadge } from './StatusBadge'
 
-// Nội dung vùng "Thông tin khách"; khung bao ngoài (cột hoặc ngăn kéo) do nơi dùng quyết định.
+// Content of the "Customer info" area; the outer frame (column or drawer) is decided by the caller.
 export function CustomerDetails({ ticket }: { ticket: Ticket }) {
   const now = useNow()
   const time = (iso: string) => (

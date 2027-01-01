@@ -17,7 +17,7 @@ func RequestID(ctx context.Context) string {
 	return id
 }
 
-// statusWriter nhớ lại status đã gửi để ghi access log.
+// statusWriter remembers the status that was sent, for the access log.
 type statusWriter struct {
 	http.ResponseWriter
 	status int
@@ -30,7 +30,7 @@ func (w *statusWriter) WriteHeader(status int) {
 	w.ResponseWriter.WriteHeader(status)
 }
 
-// Unwrap để websocket lấy được http.Hijacker của ResponseWriter gốc.
+// Unwrap lets websocket reach the http.Hijacker of the original ResponseWriter.
 func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func (w *statusWriter) Write(b []byte) (int, error) {
@@ -40,8 +40,8 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 
-// Wrap gắn request id, access log và bắt panic cho mọi request.
-// Chỉ log method, path và status: không bao giờ log body, token hay cookie.
+// Wrap adds a request id, an access log and panic recovery to every request.
+// It logs only the method, path and status, never the body, tokens or cookies.
 func Wrap(next http.Handler, logger *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -52,7 +52,7 @@ func Wrap(next http.Handler, logger *slog.Logger) http.Handler {
 
 		defer func() {
 			if p := recover(); p != nil {
-				// ErrAbortHandler là cách chuẩn để huỷ response, không phải lỗi.
+				// ErrAbortHandler is the standard way to abort a response, not an error.
 				if err, ok := p.(error); ok && errors.Is(err, http.ErrAbortHandler) {
 					panic(p)
 				}
@@ -76,9 +76,10 @@ func Wrap(next http.Handler, logger *slog.Logger) http.Handler {
 	})
 }
 
-// Timeout đặt hạn cho các lệnh gọi database trong một request. Hạn này phải ngắn hơn
-// WriteTimeout của server: driver MongoDB mặc định chờ 30 giây khi mất kết nối, lúc
-// đó server đã đóng kết nối và client không nhận được lỗi JSON.
+// Timeout sets a deadline for the database calls in a request. The deadline must be
+// shorter than the server's WriteTimeout: by default the MongoDB driver waits 30 seconds
+// when the connection is lost, and by then the server has closed the connection and the
+// client does not get the JSON error.
 func Timeout(next http.Handler, limit time.Duration) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), limit)

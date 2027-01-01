@@ -13,7 +13,7 @@ import { groupMessages } from './groupMessages'
 import { MessageBody } from './MessageBody'
 import { useMessages } from './queries'
 
-// Cách đáy dưới mức này vẫn coi là đang đọc tin mới nhất.
+// Being within this distance of the bottom still counts as reading the latest message.
 const NEAR_BOTTOM_PX = 48
 
 export function MessageList({ ticketId, customerEmail }: { ticketId: number; customerEmail: string }) {
@@ -24,10 +24,10 @@ export function MessageList({ ticketId, customerEmail }: { ticketId: number; cus
   const last = messages.data?.at(-1)
   const lastId = last?.id
   const lastIsOwn = last?.direction === 'outbound'
-  // id tin cuối tại lúc người dùng cuộn lên đọc tin cũ; null khi đang ở đáy.
+  // id of the last message when the user scrolled up to read older messages; null while at the bottom.
   const [leftAt, setLeftAt] = useState<string | null>(null)
   const hasNew = leftAt !== null && lastId !== leftAt
-  // Tin có sẵn khi mở ticket hiện ngay; chỉ tin đến sau đó mới có hiệu ứng.
+  // Messages that already exist when the ticket opens appear at once; only messages that arrive later get an animation.
   const [initialIds, setInitialIds] = useState<Set<string> | null>(null)
   if (initialIds === null && messages.data) {
     setInitialIds(new Set(messages.data.map((message) => message.id)))
@@ -38,12 +38,12 @@ export function MessageList({ ticketId, customerEmail }: { ticketId: number; cus
     if (element) element.scrollTop = element.scrollHeight
   }
 
-  // Mở ticket thì xuống cuối. Đang đọc tin cũ thì không kéo, trừ khi chính mình vừa gửi.
+  // Opening a ticket scrolls to the bottom. While reading older messages, do not scroll, unless the user just sent one.
   useLayoutEffect(() => {
     if (atBottomRef.current || lastIsOwn) scrollToBottom()
   }, [lastId, lastIsOwn])
 
-  // Ô soạn cao lên làm vùng tin nhắn thấp đi: vẫn giữ tin cuối trong tầm nhìn.
+  // A taller compose box shrinks the message area, so keep the last message in view.
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(() => {
@@ -75,7 +75,7 @@ export function MessageList({ ticketId, customerEmail }: { ticketId: number; cus
         )}
         {messages.data?.length === 0 && <EmptyState icon={MessageSquare} title="Chưa có tin nhắn" />}
         {messages.data && (
-          // role="log": trình đọc màn hình tự đọc tin mới được thêm vào.
+          // role="log": screen readers automatically read new messages as they are added.
           <div role="log" aria-label="Tin nhắn" className="mx-auto max-w-[760px] space-y-4">
             {groupMessages(messages.data, now).map(({ day, groups }) => (
               <section key={day} className="space-y-4">
@@ -136,7 +136,7 @@ function MessageGroup({ messages, customerEmail, initialIds }: GroupProps) {
               className={cn(
                 'max-w-[min(65ch,100%)] rounded-lg border px-3 py-2 leading-[1.55] wrap-anywhere whitespace-pre-wrap',
                 isOwn ? 'max-w-[min(65ch,calc(100%-36px))] border-transparent bg-primary-soft' : 'bg-background',
-                // Góc nhọn hơn ở phía người nói, chỉ ở tin đầu nhóm.
+                // Sharper corner on the speaker's side, only on the first message of a group.
                 index === 0 && (isOwn ? 'rounded-tr-xs' : 'rounded-tl-xs'),
                 initialIds && !initialIds.has(message.id) && 'animate-rise',
               )}

@@ -7,7 +7,7 @@
   --foreground: oklch(0.24 0.015 220);
   --muted-foreground: oklch(0.49 0.015 220);
   --border: oklch(0.905 0.006 210);
-  /* Viền ô nhập cần tương phản 3:1 nên đậm hơn đường kẻ ngăn vùng. */
+  /* The input border needs 3:1 contrast, so it is darker than the divider lines. */
   --control: oklch(0.64 0.015 220);
   --accent: oklch(0.945 0.012 200);
   --primary: oklch(0.45 0.08 200);
@@ -18,7 +18,7 @@
   --destructive: oklch(0.52 0.18 27);
   --overlay: oklch(0.2 0.02 220 / 0.4);
   --scrollbar: oklch(0.83 0.008 215);
-  /* Sáu sắc nhạt cho ảnh chữ cái của khách, tránh hổ phách (waiting) và đỏ (destructive). */
+  /* Six soft colors for the customer letter avatars, avoiding amber (waiting) and red (destructive). */
   --avatar-1: oklch(0.93 0.04 150);
   --avatar-1-foreground: oklch(0.4 0.08 150);
   --avatar-2: oklch(0.93 0.04 200);
@@ -159,7 +159,7 @@
   }
 }
 
-/* Đổi sáng/tối: mọi màu đổi cùng một lúc, không chạy transition. */
+/* Switching light/dark: every color changes at once, with no transition. */
 .theme-switching * {
   transition: none !important;
 }

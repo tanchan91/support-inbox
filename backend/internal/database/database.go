@@ -1,4 +1,4 @@
-// Package database mở kết nối và chạy migration.
+// Package database opens connections and runs migrations.
 package database
 
 import (
@@ -15,7 +15,7 @@ import (
 	"support-inbox/backend/migrations"
 )
 
-// ConnectPostgres tạo pool và chờ tới khi ping được hoặc ctx hết hạn.
+// ConnectPostgres creates the pool and waits until a ping succeeds or ctx expires.
 func ConnectPostgres(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	pool, err := pgxpool.New(ctx, url)
 	if err != nil {
@@ -41,7 +41,8 @@ func ConnectMongo(ctx context.Context, uri string) (*mongo.Client, error) {
 	return client, nil
 }
 
-// retry cần thiết vì khi docker compose khởi động, database có thể chưa nhận kết nối.
+// retry is needed because when docker compose starts, the database may not be accepting
+// connections yet.
 func retry(ctx context.Context, ping func(context.Context) error) error {
 	for {
 		attempt, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -58,9 +59,9 @@ func retry(ctx context.Context, ping func(context.Context) error) error {
 	}
 }
 
-// Migrate chạy các file SQL chưa áp dụng.
+// Migrate runs the SQL files that have not been applied yet.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
-	// goose dùng database/sql; đóng db này không đóng pool.
+	// goose uses database/sql; closing this db does not close the pool.
 	db := stdlib.OpenDBFromPool(pool)
 	defer db.Close()
 

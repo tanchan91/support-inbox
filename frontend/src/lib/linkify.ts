@@ -1,11 +1,11 @@
 export type TextPart = { text: string; href?: string }
 
-// Chỉ nhận http/https, nên "javascript:" và các giao thức khác luôn là chữ thường.
+// Only http and https are matched as links, so "javascript:" and other schemes always stay plain text.
 const URL_PATTERN = /\bhttps?:\/\/[^\s<>"'`]+/gi
 const TRAILING = /[.,;:!?\]}…]$/
 
 function trimUrl(url: string): string {
-  // Dấu ")" cuối chỉ thuộc về link khi bên trong link có "(".
+  // A trailing ")" belongs to the link only when the link contains a "(".
   while (TRAILING.test(url) || (url.endsWith(')') && !url.includes('('))) {
     url = url.slice(0, -1)
   }

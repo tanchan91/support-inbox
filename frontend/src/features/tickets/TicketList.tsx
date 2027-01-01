@@ -15,7 +15,7 @@ import { TicketSearch } from './TicketSearch'
 
 type Props = {
   className?: string
-  // Nút mở thanh bên và nút tìm nhanh trên màn hình hẹp.
+  // Button to open the sidebar and the quick-search button on a narrow screen.
   leading?: ReactNode
   trailing?: ReactNode
 }
@@ -28,7 +28,7 @@ export function TicketList({ className, leading, trailing }: Props) {
   const selectedId = Number(useMatch('/tickets/:ticketId')?.params.ticketId)
   const navigate = useNavigate()
   const now = useNow()
-  // Dưới 1024px thanh bên không có số (thu gọn hoặc ẩn trong ngăn kéo).
+  // Below 1024px the sidebar shows no counts (it is collapsed or hidden in the drawer).
   const isDesktop = useIsDesktop()
   const counts = useTicketCounts().data
   const count = box === 'all' ? counts && counts.open + counts.pending + counts.closed : counts?.[box]
@@ -37,7 +37,7 @@ export function TicketList({ className, leading, trailing }: Props) {
   function selectByOffset(offset: 1 | -1) {
     if (!tickets?.length) return
     const index = tickets.findIndex((ticket) => ticket.id === selectedId)
-    // Ticket đang mở không nằm trong danh sách thì bắt đầu từ dòng đầu.
+    // If the open ticket is not in the list, start from the first row.
     const next = index === -1 ? tickets[0] : tickets[index + offset]
     if (next) navigate({ pathname: `/tickets/${next.id}`, search })
   }
@@ -60,7 +60,7 @@ export function TicketList({ className, leading, trailing }: Props) {
         <TicketSearch />
       </div>
 
-      {/* key: đổi hộp hoặc từ khoá thì cuộn lại từ đầu. */}
+      {/* key: changing the box or search text scrolls back to the top. */}
       <ListScroll key={`${box} ${query}`} list={list}>
         {list.isPending && <ListSkeleton />}
         {list.isError && !list.data && (
@@ -84,13 +84,13 @@ export function TicketList({ className, leading, trailing }: Props) {
   )
 }
 
-// Vùng cuộn của danh sách, tự tải trang tiếp khi gần tới cuối.
+// Scroll area of the list; it loads the next page automatically when near the end.
 function ListScroll({ list, children }: { list: ReturnType<typeof useTicketList>; children: ReactNode }) {
   const { hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError, isPlaceholderData, fetchNextPage } = list
   const scrollRef = useRef<HTMLDivElement>(null)
   const moreRef = useRef<HTMLDivElement>(null)
   const canLoad = hasNextPage && !isPlaceholderData
-  // fetchNextPage huỷ lần tải lại đang chạy, làm danh sách giữ dữ liệu cũ; đợi nó xong đã.
+  // fetchNextPage cancels the reload that is in progress, which leaves the list with old data; wait for that reload to finish first.
   const autoLoad = canLoad && !isFetching && !isFetchNextPageError
 
   useEffect(() => {

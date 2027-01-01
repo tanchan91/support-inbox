@@ -1,5 +1,5 @@
-// Command worker lấy tin từ RabbitMQ rồi ghi ticket và tin nhắn.
-// Lệnh con replay-dead đưa các tin trong queue dead về xử lý lại.
+// Command worker takes messages from RabbitMQ and writes tickets and messages.
+// The replay-dead subcommand sends the messages in the dead queue back for processing.
 package main
 
 import (
@@ -64,8 +64,8 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		defer close(consumed)
 		client.Consume(ctx, topology.Main(), cfg.Concurrency, handler.Handle)
 	}()
-	// Dù dừng vì tín hiệu hay vì server lỗi, đều chờ tin đang xử lý xong rồi mới
-	// đóng các kết nối (các defer ở trên).
+	// Whether we stop because of a signal or a server error, wait for in-flight messages
+	// to finish before closing the connections (the defers above).
 	defer func() {
 		cancel()
 		<-consumed

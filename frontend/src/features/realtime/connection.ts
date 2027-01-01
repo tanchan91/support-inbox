@@ -7,7 +7,7 @@ const FIRST_DELAY_MS = 1000
 const MAX_DELAY_MS = 30_000
 const JITTER_MS = 1000
 
-// Tin lạ hoặc hỏng thì trả null để bỏ qua: server bản mới có thể gửi thêm loại sự kiện.
+// An unknown or malformed message returns null so it is ignored: a newer server may send more event types.
 export function parseEvent(data: unknown): RealtimeEvent | null {
   if (typeof data !== 'string') return null
   let value: unknown
@@ -29,7 +29,7 @@ type Handlers = {
   onConnectedChange: (connected: boolean) => void
 }
 
-// Giữ một WebSocket và tự nối lại. Không phụ thuộc React để test được riêng.
+// Keeps one WebSocket and reconnects by itself. No React dependency, so it can be tested on its own.
 export class RealtimeConnection {
   private socket: WebSocket | null = null
   private retryTimer: ReturnType<typeof setTimeout> | undefined
@@ -54,7 +54,7 @@ export class RealtimeConnection {
     clearTimeout(this.retryTimer)
     this.retryTimer = undefined
     if (this.socket) {
-      // Gỡ handler trước khi đóng, nếu không onclose sẽ hẹn nối lại.
+      // Remove the handlers before closing, otherwise onclose would schedule a reconnect.
       this.socket.onmessage = null
       this.socket.onclose = null
       this.socket.close()
@@ -71,25 +71,25 @@ export class RealtimeConnection {
       const event = parseEvent(message.data)
       if (!event) return
       if (event.type === 'ready') {
-        // Chỉ đặt lại ở đây: nối được rồi đứt ngay thì thời gian chờ vẫn phải tăng.
+        // Reset only here: if the connection drops right after it opens, the wait time must still grow.
         this.attempts = 0
         this.handlers.onConnectedChange(true)
       }
       this.handlers.onEvent(event)
     }
 
-    // Lỗi nào cũng kết thúc bằng close (kể cả bắt tay bị 401), nên chỉ cần xử lý ở đây.
+    // Every error ends with close (even a handshake rejected with 401), so it is handled here only.
     socket.onclose = () => {
       this.socket = null
       this.handlers.onConnectedChange(false)
       const delay = Math.min(FIRST_DELAY_MS * 2 ** this.attempts, MAX_DELAY_MS)
       this.attempts += 1
-      // Cộng ngẫu nhiên để các trình duyệt không cùng nối lại một lúc khi server khởi động lại.
+      // Add randomness so browsers do not all reconnect at once when the server restarts.
       this.retryTimer = setTimeout(() => this.connect(), delay + Math.random() * JITTER_MS)
     }
   }
 
-  // Có mạng lại hoặc quay lại tab thì không bắt người dùng đợi hết thời gian chờ.
+  // When the network comes back or the user returns to the tab, do not make them wait out the full delay.
   private retryNow = () => {
     if (this.retryTimer === undefined || document.visibilityState === 'hidden') return
     clearTimeout(this.retryTimer)

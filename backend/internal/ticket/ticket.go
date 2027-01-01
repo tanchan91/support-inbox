@@ -1,4 +1,4 @@
-// Package ticket quản lý ticket, chỉ làm việc với PostgreSQL.
+// Package ticket manages tickets and only works with PostgreSQL.
 package ticket
 
 import (
@@ -12,8 +12,8 @@ import (
 type Status string
 
 const (
-	StatusOpen    Status = "open"    // chờ nhân viên
-	StatusPending Status = "pending" // đã trả lời, chờ khách
+	StatusOpen    Status = "open"    // waiting for an agent
+	StatusPending Status = "pending" // replied, waiting for the customer
 	StatusClosed  Status = "closed"
 )
 
@@ -29,7 +29,7 @@ type Ticket struct {
 	CreatedAt          time.Time `json:"createdAt"`
 }
 
-// Inbound là dữ liệu cần để mở hoặc cập nhật ticket khi khách gửi tin.
+// Inbound is the data needed to open or update a ticket when a customer sends a message.
 type Inbound struct {
 	Channel       string
 	CustomerEmail string
@@ -47,21 +47,21 @@ var (
 	ErrInvalidCursor    = errors.New("invalid cursor")
 )
 
-// Filter là điều kiện lọc danh sách; trường rỗng nghĩa là không lọc theo trường đó.
+// Filter holds the list conditions; an empty field means no filtering on that field.
 type Filter struct {
 	Status        Status
-	Query         string // tìm trong tên, email, tiêu đề và tin cuối
-	CustomerEmail string // khớp chính xác
+	Query         string // searches name, email, subject and last message
+	CustomerEmail string // exact match
 }
 
-// Cursor trỏ tới ticket cuối của trang trước (keyset pagination).
+// Cursor points to the last ticket of the previous page (keyset pagination).
 type Cursor struct {
 	LastMessageAt time.Time
 	ID            int64
 }
 
 func (c Cursor) Encode() string {
-	// RFC3339Nano giữ nguyên micro giây của PostgreSQL; làm tròn sẽ sót hoặc lặp dòng.
+	// RFC3339Nano keeps PostgreSQL's microseconds; rounding would skip or repeat rows.
 	raw := c.LastMessageAt.UTC().Format(time.RFC3339Nano) + "|" + strconv.FormatInt(c.ID, 10)
 	return base64.RawURLEncoding.EncodeToString([]byte(raw))
 }

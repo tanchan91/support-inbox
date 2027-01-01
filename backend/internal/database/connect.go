@@ -9,8 +9,8 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
-// Connect mở cả hai database mà api, worker và migrate đều cần.
-// close phải được gọi khi dùng xong.
+// Connect opens both databases, which api, worker and migrate all need.
+// close must be called when you are done with them.
 func Connect(ctx context.Context, postgresURL, mongoURI, mongoDatabase string) (pool *pgxpool.Pool, db *mongo.Database, close func(), err error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()

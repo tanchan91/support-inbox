@@ -1,8 +1,8 @@
-// Package inbox chứa các use case đụng tới cả hai database.
+// Package inbox holds the use cases that touch both databases.
 //
-// Không có transaction chung giữa PostgreSQL và MongoDB, nên tính nhất quán dựa
-// vào: thứ tự ghi cố định, unique index ở cả hai bên, và mọi bước lặp lại được.
-// Bên gửi chỉ cần gửi lại cùng id khi gặp lỗi.
+// There is no shared transaction between PostgreSQL and MongoDB, so consistency relies
+// on a fixed write order, unique indexes on both sides, and every step being repeatable.
+// On an error, the sender only has to send again with the same id.
 package inbox
 
 import (
@@ -18,14 +18,14 @@ import (
 
 const maxListedMessages = 500
 
-// TicketStore là những gì inbox cần từ phía ticket.
+// TicketStore is what inbox needs from the ticket side.
 type TicketStore interface {
 	Get(ctx context.Context, id int64) (ticket.Ticket, error)
 	UpsertActive(ctx context.Context, in ticket.Inbound) (ticket.Ticket, error)
 	MarkReplied(ctx context.Context, id int64, preview string, at time.Time) error
 }
 
-// MessageStore là những gì inbox cần từ phía hội thoại.
+// MessageStore is what inbox needs from the conversation side.
 type MessageStore interface {
 	Insert(ctx context.Context, m conversation.Message) (conversation.Message, error)
 	FindByExternalID(ctx context.Context, channel, externalID string) (conversation.Message, error)
@@ -33,8 +33,8 @@ type MessageStore interface {
 	ListByTicket(ctx context.Context, ticketID int64, limit int) ([]conversation.Message, error)
 }
 
-// Notifier báo cho các client đang mở rằng một ticket vừa đổi. Không trả lỗi:
-// dữ liệu đã ghi xong, gửi thông báo hỏng thì không được làm hỏng thao tác.
+// Notifier tells the open clients that a ticket has just changed. It returns no error:
+// the data is already written, and a failed notification must not fail the operation.
 type Notifier interface {
 	TicketChanged(ctx context.Context, ticketID int64)
 }
@@ -56,9 +56,9 @@ type Received struct {
 	Duplicate bool
 }
 
-// ReceiveInbound nhận một tin từ khách. receivedAt là lúc intake nhận tin, nên
-// tin phải xử lý lại sau vài phút vẫn nằm đúng chỗ trong hội thoại.
-// Gọi lại với cùng (channel, externalId) là an toàn.
+// ReceiveInbound accepts one message from a customer. receivedAt is when intake got the
+// message, so a message that is reprocessed minutes later still lands in the right place
+// in the conversation. Calling it again with the same (channel, externalId) is safe.
 func (s *Service) ReceiveInbound(ctx context.Context, in inbound.Message, receivedAt time.Time) (Received, error) {
 	in, err := in.Normalize()
 	if err != nil {
@@ -68,13 +68,14 @@ func (s *Service) ReceiveInbound(ctx context.Context, in inbound.Message, receiv
 	if err != nil {
 		return Received{}, err
 	}
-	// Báo cả khi là bản trùng, phòng lần trước tiến trình chết ngay trước lúc báo.
+	// Notify even for a duplicate, in case the process died last time just before
+	// notifying.
 	s.notifier.TicketChanged(ctx, result.TicketID)
 	return result, nil
 }
 
 func (s *Service) store(ctx context.Context, in inbound.Message, at time.Time) (Received, error) {
-	// 1. Đã nhận tin này rồi thì không đụng vào dữ liệu nữa.
+	// 1. If this message was already received, do not touch the data again.
 	existing, err := s.messages.FindByExternalID(ctx, in.Channel, in.ExternalID)
 	if err == nil {
 		return duplicateOf(existing), nil
@@ -83,7 +84,7 @@ func (s *Service) store(ctx context.Context, in inbound.Message, at time.Time) (
 		return Received{}, fmt.Errorf("find message: %w", err)
 	}
 
-	// 2. Ghi ticket trước vì tin nhắn cần ticketId.
+	// 2. Write the ticket first because the message needs a ticketId.
 	t, err := s.tickets.UpsertActive(ctx, ticket.Inbound{
 		Channel:       in.Channel,
 		CustomerEmail: in.CustomerEmail,
@@ -96,8 +97,8 @@ func (s *Service) store(ctx context.Context, in inbound.Message, at time.Time) (
 		return Received{}, fmt.Errorf("upsert ticket: %w", err)
 	}
 
-	// 3. Nếu bước này lỗi, bên gửi thử lại: bước 2 trúng đúng ticket đang mở
-	// và tin được chèn vào đó, không sinh ra bản thừa.
+	// 3. If this step fails, the sender retries: step 2 hits the same open ticket and
+	// the message is inserted there, so no extra copy is created.
 	m, err := s.messages.Insert(ctx, conversation.Message{
 		TicketID:   t.ID,
 		Direction:  conversation.Inbound,
@@ -108,7 +109,7 @@ func (s *Service) store(ctx context.Context, in inbound.Message, at time.Time) (
 		CreatedAt:  at,
 	})
 	if errors.Is(err, conversation.ErrDuplicate) {
-		// Một request khác cùng externalId vừa chèn xong giữa bước 1 và 3.
+		// Another request with the same externalId inserted it between steps 1 and 3.
 		existing, err := s.messages.FindByExternalID(ctx, in.Channel, in.ExternalID)
 		if err != nil {
 			return Received{}, fmt.Errorf("find duplicate message: %w", err)
@@ -121,13 +122,14 @@ func (s *Service) store(ctx context.Context, in inbound.Message, at time.Time) (
 	return Received{TicketID: t.ID, MessageID: m.ID}, nil
 }
 
-// Author là nhân viên đang trả lời.
+// Author is the agent who is replying.
 type Author struct {
 	ID   int64
 	Name string
 }
 
-// Reply lưu câu trả lời của nhân viên. created là false khi clientMessageId đã được lưu trước đó.
+// Reply stores an agent's reply. created is false when the clientMessageId was already
+// stored.
 func (s *Service) Reply(ctx context.Context, ticketID int64, author Author, in ReplyInput) (msg conversation.Message, created bool, err error) {
 	in, err = in.normalize()
 	if err != nil {
@@ -138,7 +140,8 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, author Author, in R
 		return msg, false, fmt.Errorf("get ticket: %w", err)
 	}
 
-	// Tìm tin cũ trước khi kiểm tra closed: gửi lại một tin đã lưu vẫn phải trả 200.
+	// Look for the old message before checking closed: resending a stored message must
+	// still return 200.
 	existing, err := s.messages.FindByClientID(ctx, ticketID, in.ClientMessageID)
 	if err == nil {
 		return s.replayReply(ctx, existing)
@@ -150,7 +153,8 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, author Author, in R
 		return msg, false, ticket.ErrClosed
 	}
 
-	// Ghi tin trước: thà ticket chậm chuyển trạng thái còn hơn báo "đã trả lời" mà không có tin.
+	// Write the message first: a ticket that changes status late is better than one that
+	// says "replied" with no message.
 	msg, err = s.messages.Insert(ctx, conversation.Message{
 		TicketID:        ticketID,
 		Direction:       conversation.Outbound,
@@ -178,8 +182,9 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, author Author, in R
 	return msg, true, nil
 }
 
-// replayReply cập nhật lại ticket phòng khi lần trước chết giữa hai lần ghi.
-// MarkReplied có điều kiện nên không làm gì nếu ticket đã có tin mới hơn.
+// replayReply updates the ticket again, in case the previous attempt died between the
+// two writes. MarkReplied is conditional, so it does nothing if the ticket already has a
+// newer message.
 func (s *Service) replayReply(ctx context.Context, m conversation.Message) (conversation.Message, bool, error) {
 	if err := s.tickets.MarkReplied(ctx, m.TicketID, preview(m.Body), m.CreatedAt); err != nil {
 		return conversation.Message{}, false, fmt.Errorf("mark ticket replied: %w", err)
@@ -188,7 +193,7 @@ func (s *Service) replayReply(ctx context.Context, m conversation.Message) (conv
 	return m, false, nil
 }
 
-// ListMessages trả các tin của ticket, cũ trước mới sau.
+// ListMessages returns the ticket's messages, oldest first.
 func (s *Service) ListMessages(ctx context.Context, ticketID int64) ([]conversation.Message, error) {
 	if _, err := s.tickets.Get(ctx, ticketID); err != nil {
 		return nil, fmt.Errorf("get ticket: %w", err)
@@ -203,8 +208,8 @@ func (s *Service) ListMessages(ctx context.Context, ticketID int64) ([]conversat
 	return messages, nil
 }
 
-// timestamp cắt về mili giây vì MongoDB chỉ lưu tới đó. Nếu PostgreSQL giữ micro
-// giây thì điều kiện so sánh thời gian trong MarkReplied sẽ sai.
+// timestamp truncates to milliseconds because MongoDB stores no finer than that. If
+// PostgreSQL kept microseconds, the time comparison in MarkReplied would be wrong.
 func timestamp(t time.Time) time.Time {
 	return t.UTC().Truncate(time.Millisecond)
 }

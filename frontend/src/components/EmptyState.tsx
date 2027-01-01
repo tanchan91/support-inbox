@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 
 type Props = { icon: LucideIcon; title: string; children?: ReactNode }
 
-// children: bước tiếp theo (một câu hoặc một nút).
+// children: the next step (one sentence or one button).
 export function EmptyState({ icon: Icon, title, children }: Props) {
   return (
     <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">

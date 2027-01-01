@@ -15,7 +15,7 @@ func TestDecode(t *testing.T) {
 	tests := []struct {
 		name   string
 		body   string
-		status int // 0 nghĩa là thành công
+		status int // 0 means success
 	}{
 		{"ok", `{"name":"a"}`, 0},
 		{"trailing space", "{\"name\":\"a\"}\n  ", 0},
@@ -80,7 +80,7 @@ func TestWrapRecoversPanic(t *testing.T) {
 }
 
 func TestTimeoutReturnsJSONError(t *testing.T) {
-	// Handler giả lập database không trả lời cho tới khi context hết hạn.
+	// The handler simulates a database that does not answer until the context expires.
 	h := Timeout(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():

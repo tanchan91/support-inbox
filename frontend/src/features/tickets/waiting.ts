@@ -2,8 +2,8 @@ import type { Message } from '@/api/types'
 
 const MINUTE = 60_000
 
-// Khách đã chờ bao lâu: tính từ tin đầu tiên chưa ai trả lời, không phải tin cuối.
-// null khi chưa có tin nhắn hoặc tin cuối là của nhân viên.
+// How long the customer has been waiting: counted from the first message nobody has replied to, not from the last message.
+// null when there are no messages yet or the last message is from staff.
 export function waitingLabel(messages: Message[] | undefined, now: number): string | null {
   if (!messages) return null
   const lastReply = messages.findLastIndex((message) => message.direction === 'outbound')

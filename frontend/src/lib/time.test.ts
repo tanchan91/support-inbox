@@ -3,7 +3,7 @@ import { makeMessage } from '../test/utils'
 import { groupMessages } from '@/features/tickets/groupMessages'
 import { formatDay, formatRelative, formatStamp } from './time'
 
-// Giờ địa phương để kết quả không phụ thuộc múi giờ của máy chạy test.
+// Local time so the results do not depend on the time zone of the machine running the tests.
 const at = (month: number, day: number, hour: number, minute = 0, year = 2027) =>
   new Date(year, month - 1, day, hour, minute).toISOString()
 const now = new Date(2027, 2, 15, 14, 0).getTime()

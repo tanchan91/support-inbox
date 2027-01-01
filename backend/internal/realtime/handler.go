@@ -20,19 +20,19 @@ var (
 	resync = []byte(`{"type":"resync"}`)
 )
 
-// Handler phục vụ GET /api/ws. Phải được bọc bởi auth RequireUser.
+// Handler serves GET /api/ws. It must be wrapped by auth RequireUser.
 func Handler(hub *Hub) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Accept mặc định từ chối Origin khác host. Đừng tắt: nếu không, trang web
-		// khác có thể mở socket kèm cookie của nhân viên.
+		// By default Accept rejects an Origin from a different host. Do not turn this
+		// off, or another website could open a socket with the agent's cookie.
 		conn, err := websocket.Accept(w, r, nil)
 		if err != nil {
-			return // Accept đã trả lỗi cho client
+			return // Accept already sent the error to the client
 		}
-		// CloseNow giải phóng kết nối nếu thoát mà chưa Close đàng hoàng.
+		// CloseNow frees the connection if we exit without a proper Close.
 		defer conn.CloseNow()
 
-		// Đăng ký trước khi gửi ready để không lọt sự kiện nào ở giữa.
+		// Subscribe before sending ready so no event slips through in between.
 		events, done, ok := hub.subscribe()
 		if !ok {
 			_ = conn.Close(websocket.StatusGoingAway, "server shutting down")
@@ -40,8 +40,9 @@ func Handler(hub *Hub) http.HandlerFunc {
 		}
 		defer done()
 
-		// Socket sống lâu hơn nhiều so với hạn của một request. CloseRead đọc ở nền
-		// để xử lý ping/pong/close; ctx của nó bị huỷ khi kết nối đóng.
+		// The socket lives much longer than a request deadline. CloseRead reads in the
+		// background to handle ping/pong/close; its ctx is canceled when the connection
+		// closes.
 		ctx := conn.CloseRead(context.WithoutCancel(r.Context()))
 
 		expired := time.NewTimer(time.Until(auth.SessionExpiry(r.Context())))

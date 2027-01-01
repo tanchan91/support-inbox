@@ -10,7 +10,7 @@ COPY . .
 RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:stable-alpine
-# Cấu hình nginx thay thế file mặc định; image này chạy không cần root và lắng nghe cổng 8080.
+# Replace the default nginx config; this image runs without root and listens on port 8080.
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080

@@ -16,7 +16,7 @@ type Props = { open: boolean; onOpenChange: (open: boolean) => void }
 export function CommandPalette({ open, onOpenChange }: Props) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title="Tìm nhanh" showHeader={false}>
-      {/* Chỉ mount khi mở, nên từ khoá và truy vấn được làm mới mỗi lần. */}
+      {/* Only mounted when open, so the search text and query are reset each time. */}
       <PaletteContent close={() => onOpenChange(false)} />
     </Dialog>
   )
@@ -51,7 +51,7 @@ function PaletteContent({ close }: { close: () => void }) {
   }
 
   return (
-    // Máy chủ lọc ticket, còn lệnh được lọc ở trên, nên tắt bộ lọc của cmdk.
+    // The server filters tickets, but the commands are filtered above, so turn off cmdk's own filter.
     <Command shouldFilter={false} label="Tìm nhanh" className="flex min-h-0 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b px-4">
         <Search className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -86,7 +86,7 @@ function PaletteContent({ close }: { close: () => void }) {
             ))}
           </Group>
         )}
-        {/* Đợi ticket tải xong để dòng được chọn sẵn là ticket, không phải lệnh. */}
+        {/* Wait for tickets to load so the row selected by default is a ticket, not a command. */}
         {!tickets.isPending && commands.length > 0 && (
           <Group heading="Lệnh">
             {commands.map(({ label, icon: Icon, run }) => (

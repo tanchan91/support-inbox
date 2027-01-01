@@ -19,7 +19,7 @@ export function useTicketList(status: TicketStatus | undefined, q: string) {
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.nextCursor,
     refetchInterval: pollInterval,
-    // Đang gõ tìm kiếm thì giữ kết quả cũ; đổi hộp thì không, để khỏi hiện ticket của hộp khác.
+    // While typing a search, keep the old results; when the box changes, do not, so tickets from another box are not shown.
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[2] === status ? previous : undefined,
   })
@@ -34,7 +34,7 @@ export function useCustomerTickets(customerEmail: string) {
   })
 }
 
-// Kết quả tìm trên mọi hộp, dùng cho bảng tìm nhanh.
+// Search results across all boxes, used by the quick-search palette.
 export function useTicketSearch(q: string) {
   return useQuery({
     queryKey: ['tickets', 'search', q],
@@ -79,7 +79,7 @@ export function useSetStatus(id: number) {
       queryClient.invalidateQueries({ queryKey: ['tickets'] })
       queryClient.invalidateQueries({ queryKey: ['counts'] })
       if (status === 'closed') {
-        // Nút trên toast vẫn chạy dù người dùng đã chuyển sang ticket khác.
+        // The toast button still works even if the user has moved on to another ticket.
         toast('Đã đóng ticket', {
           description: ticket.subject,
           action: { label: 'Mở lại', onClick: () => mutation.mutate('open') },
@@ -102,14 +102,14 @@ export function useSendMessage(ticketId: number) {
     mutationKey,
     mutationFn: ({ clientMessageId, body }: { clientMessageId: string; body: string }) =>
       api.sendMessage(ticketId, clientMessageId, body),
-    // Callback khai báo ở đây vẫn chạy dù người dùng đã chuyển sang ticket khác.
+    // Callbacks declared here still run even if the user has moved on to another ticket.
     onSuccess: ({ message }, { clientMessageId }) => {
       clearSentDraft(ticketId, clientMessageId)
       queryClient.setQueryData<Message[]>(['messages', ticketId], (old) =>
         old && !old.some((item) => item.id === message.id) ? [...old, message] : old,
       )
     },
-    // Cả khi lỗi cũng tải lại: ví dụ ticket vừa bị người khác đóng.
+    // Reload even on error, for example when another agent has just closed the ticket.
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['messages', ticketId] })
       queryClient.invalidateQueries({ queryKey: ['ticket', ticketId] })
@@ -118,9 +118,9 @@ export function useSendMessage(ticketId: number) {
     },
   })
 
-  // Đếm theo mutationKey để nút Gửi vẫn bị khoá khi quay lại ticket đang gửi dở.
+  // Count by mutationKey so the Send button stays disabled when returning to a ticket whose send is still in progress.
   const isSending = useIsMutating({ mutationKey }) > 0
-  // Đọc trực tiếp từ cache (đồng bộ), chặn hai lần bấm liền nhau trước khi kịp render lại.
+  // Read directly from the cache (synchronously) to block two back-to-back clicks before a re-render.
   const isBusy = () => queryClient.isMutating({ mutationKey }) > 0
   return { send: mutation.mutate, error: mutation.error, isSending, isBusy }
 }

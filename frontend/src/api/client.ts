@@ -32,7 +32,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
   if (response.status === 204) return undefined as T
 
-  // Proxy (nginx) có thể trả HTML khi lỗi, nên không giả định body luôn là JSON.
+  // The proxy (nginx) can return HTML on errors, so do not assume the body is always JSON.
   const data: unknown = await response.json().catch(() => null)
 
   if (!response.ok) {

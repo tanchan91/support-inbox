@@ -20,7 +20,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-// Query đang được màn hình dùng; mỗi lần gọi server mất 100 ms.
+// Queries the screen is using; each server call takes 100 ms.
 function observe(queryClient: QueryClient, queryKey: QueryKey) {
   let version = 0
   const queryFn = vi.fn(() => {
@@ -77,7 +77,7 @@ describe('tải lại theo sự kiện', () => {
     const queryClient = new QueryClient()
     const fetch = observe(queryClient, ['messages', 1])
     const invalidator = createTicketInvalidator(queryClient)
-    // Sự kiện đến trước khi request đầu tiên (mất 100 ms) trả về.
+    // The event arrives before the first request (which takes 100 ms) returns.
     invalidator.handle({ type: 'resync' })
     await vi.advanceTimersByTimeAsync(50)
     await vi.advanceTimersByTimeAsync(1000)

@@ -1,4 +1,4 @@
-// Package server lắp các thành phần của api lại và khai báo bảng route.
+// Package server wires up the api components and declares the route table.
 package server
 
 import (
@@ -22,14 +22,14 @@ import (
 	"support-inbox/backend/internal/ticket"
 )
 
-// requestTimeout phải ngắn hơn WriteTimeout (15 giây) trong package app.
+// requestTimeout must be shorter than WriteTimeout (15 seconds) in package app.
 const requestTimeout = 5 * time.Second
 
 type Deps struct {
 	Postgres *pgxpool.Pool
 	Mongo    *mongo.Database
 	Redis    *redis.Client
-	// RedisPrefix đứng trước mọi key và kênh, để các test không giẫm lên nhau.
+	// RedisPrefix goes before every key and channel so tests do not clash.
 	RedisPrefix  string
 	Hub          *realtime.Hub
 	JWTSecret    string
@@ -39,7 +39,7 @@ type Deps struct {
 	Now          func() time.Time
 }
 
-// New được cả main và integration test dùng, nên test chạy đúng cách lắp ráp thật.
+// New is used by both main and the integration tests, so the tests run the real wiring.
 func New(d Deps) (http.Handler, error) {
 	users := auth.NewRepo(d.Postgres)
 	authService, err := auth.NewService(users)
@@ -57,7 +57,8 @@ func New(d Deps) (http.Handler, error) {
 	user := authHandler.RequireUser
 	mux := http.NewServeMux()
 
-	// Redis không nằm trong readyz: thiếu nó hệ thống vẫn chạy, chỉ kém tức thời.
+	// Redis is not part of readyz: without it the system still works, just less
+	// instantly.
 	app.Health(mux, d.Logger, d.Postgres.Ping,
 		func(ctx context.Context) error { return d.Mongo.Client().Ping(ctx, nil) })
 

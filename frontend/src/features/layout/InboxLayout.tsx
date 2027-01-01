@@ -20,7 +20,7 @@ import { Sidebar } from './Sidebar'
 export function InboxLayout() {
   const isTabletUp = useIsTabletUp()
   const isDesktop = useIsDesktop()
-  // Màn hình hẹp chỉ hiện một cột: có ticket thì hiện hội thoại, không thì hiện danh sách.
+  // On a narrow screen only one column is shown: the conversation if there is a ticket, otherwise the list.
   const hasSelection = useMatch('/tickets/:ticketId') !== null
   const connectionLost = useConnectionLost()
   const { isDark } = useTheme()
@@ -32,7 +32,7 @@ export function InboxLayout() {
     '?': () => setOverlay('shortcuts'),
   })
 
-  // Đăng xuất thì không để thông báo cũ lại.
+  // When signing out, do not leave old notifications behind.
   useEffect(() => () => void toast.dismiss(), [])
 
   function open(next: 'palette' | 'shortcuts') {

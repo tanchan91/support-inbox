@@ -12,11 +12,11 @@ import (
 
 const cookieName = "session"
 
-// LoginLimiter chặn dò mật khẩu.
+// LoginLimiter blocks password guessing.
 type LoginLimiter interface {
-	// Allow tính thêm một lần thử; ok là false khi đã thử sai quá nhiều.
+	// Allow counts one more attempt; ok is false after too many failed attempts.
 	Allow(r *http.Request, email string) (retryAfter time.Duration, ok bool)
-	// Reset xoá bộ đếm sau khi đăng nhập đúng.
+	// Reset clears the counter after a successful login.
 	Reset(r *http.Request, email string)
 }
 
@@ -53,11 +53,11 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Chuẩn hoá trước khi đếm, nếu không đổi hoa thường là có bộ đếm mới.
+	// Normalize before counting, otherwise changing the letter case gets a new counter.
 	email := normalizeEmail(req.Email)
-	// Kiểm tra trước bcrypt: request bị chặn không được tốn CPU băm mật khẩu.
+	// Check before bcrypt: a blocked request must not spend CPU hashing the password.
 	if retryAfter, ok := h.limiter.Allow(r, email); !ok {
-		// Làm tròn lên để client không thử lại sớm hơn hạn.
+		// Round up so that the client does not retry before the limit expires.
 		seconds := int((retryAfter + time.Second - 1) / time.Second)
 		w.Header().Set("Retry-After", strconv.Itoa(seconds))
 		httpx.WriteError(w, r, &httpx.Error{Status: http.StatusTooManyRequests, Code: "too_many_attempts", Message: "Đăng nhập sai quá nhiều lần, vui lòng thử lại sau"})
@@ -83,11 +83,11 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Logout(w http.ResponseWriter, _ *http.Request) {
-	h.setCookie(w, "", -1) // MaxAge âm: trình duyệt xoá cookie ngay
+	h.setCookie(w, "", -1) // negative MaxAge: the browser deletes the cookie now
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Me phải được bọc bởi RequireUser.
+// Me must be wrapped by RequireUser.
 func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]User{"user": UserFrom(r.Context())})
 }
@@ -100,7 +100,7 @@ func (h *Handler) setCookie(w http.ResponseWriter, value string, maxAge int) {
 		MaxAge:   maxAge,
 		HttpOnly: true,
 		Secure:   h.cookieSecure,
-		SameSite: http.SameSiteStrictMode, // chặn CSRF: trang khác không gửi kèm được cookie
+		SameSite: http.SameSiteStrictMode, // blocks CSRF: other sites cannot send the cookie
 	})
 }
 
@@ -109,19 +109,19 @@ type (
 	expiryKey struct{}
 )
 
-// UserFrom lấy người dùng do RequireUser gắn vào context.
+// UserFrom returns the user that RequireUser put into the context.
 func UserFrom(ctx context.Context) User {
 	u, _ := ctx.Value(userKey{}).(User)
 	return u
 }
 
-// SessionExpiry là lúc phiên của request hết hạn, cũng do RequireUser gắn vào.
+// SessionExpiry is when the request's session expires, also set by RequireUser.
 func SessionExpiry(ctx context.Context) time.Time {
 	expiresAt, _ := ctx.Value(expiryKey{}).(time.Time)
 	return expiresAt
 }
 
-// RequireUser chỉ cho request có phiên hợp lệ đi tiếp.
+// RequireUser only lets requests with a valid session through.
 func (h *Handler) RequireUser(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie(cookieName)
@@ -134,7 +134,7 @@ func (h *Handler) RequireUser(next http.HandlerFunc) http.HandlerFunc {
 			httpx.WriteError(w, r, httpx.Unauthorized())
 			return
 		}
-		// Đọc lại từ database để tài khoản đã xoá không dùng tiếp được token cũ.
+		// Read from the database again so a deleted account cannot keep using an old token.
 		user, err := h.users.FindByID(r.Context(), id)
 		if errors.Is(err, ErrUserNotFound) {
 			err = httpx.Unauthorized()

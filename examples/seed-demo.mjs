@@ -1,8 +1,8 @@
-// Nạp dữ liệu demo cho Support Inbox qua API công khai, không chạm tới database.
-// Chạy: node examples/seed-demo.mjs (cần Node 24+, không cần cài gói). Chạy lại nhiều lần vẫn an toàn.
+// Loads demo data into Support Inbox through the public API; it does not touch the database.
+// Run: node examples/seed-demo.mjs (needs Node 24+, no packages to install). Running it many times is still safe.
 import { createHash } from 'node:crypto';
 
-// Mặc định qua cổng web (nginx) để tới cả intake lẫn api
+// Goes through the web port (nginx) so it reaches both intake and api
 const API_URL = process.env.API_URL ?? 'http://localhost:3000';
 const INBOUND_TOKEN = process.env.INBOUND_TOKEN ?? 'local-inbound-token';
 const AGENT_EMAIL = process.env.SEED_AGENT_EMAIL ?? 'agent@example.com';
@@ -13,13 +13,13 @@ if (Number(process.versions.node.split('.')[0]) < 24) {
   process.exit(1);
 }
 const base = new URL(API_URL);
-// Chỉ cho phép máy local, tránh nạp dữ liệu giả vào hệ thống thật
+// Only allow a local machine, so fake data is not loaded into a real system
 if (!['localhost', '127.0.0.1', '[::1]'].includes(base.hostname)) {
   console.error(`Từ chối chạy: API_URL phải là localhost, 127.0.0.1 hoặc [::1], hiện là ${base.hostname}.`);
   process.exit(1);
 }
 
-// Khách hàng giả, mọi email dùng tên miền example.com
+// Fake customers; every email uses the example.com domain
 const cu = (body) => ({ from: 'customer', body });
 const ag = (body) => ({ from: 'agent', body });
 const conv = (id, channel, name, email, subject, turns, closed = false) =>
@@ -56,7 +56,7 @@ const CONVERSATIONS = [
   conv('c28', 'email', 'Đỗ Thanh Tâm', 'thanh.tam@example.com', 'Góp ý về đóng gói', [cu('Hàng nhận hôm nay rất đẹp, đóng gói cẩn thận.\n\nMình góp ý nhỏ là hộp hơi lớn so với sản phẩm, nếu được thì shop dùng hộp nhỏ hơn để tiết kiệm.'), ag('Cảm ơn chị Tâm đã góp ý, shop sẽ chuyển cho bộ phận đóng gói. Chúc chị một năm mới an lành!')], true),
 ];
 
-// UUID cố định (dạng 8-4-4-4-12, lấy từ sha256) để clientMessageId không đổi khi chạy lại
+// Fixed UUID (8-4-4-4-12 format, taken from sha256) so clientMessageId stays the same when running again
 function uuidFrom(text) {
   const h = createHash('sha256').update(text).digest('hex');
   const variant = ((parseInt(h[16], 16) & 0x3) | 0x8).toString(16);
@@ -81,7 +81,7 @@ async function api(method, path, body, headers = {}) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// Tìm tin khách đã gửi trong mọi ticket cùng kênh; trả về null nếu chưa có
+// Find a message the customer sent in any ticket on the same channel; returns null if there is none yet
 async function findCustomerMessage(c, body) {
   const tickets = [];
   let cursor = null;
@@ -92,7 +92,7 @@ async function findCustomerMessage(c, body) {
     tickets.push(...page.tickets);
     cursor = page.nextCursor;
   } while (cursor);
-  // Khách có thể có ticket đã đóng và ticket đang mở trên cùng kênh, nên phải xem hết
+  // A customer can have a closed ticket and an open ticket on the same channel, so all of them must be checked
   for (const t of tickets.filter((t) => t.channel === c.channel)) {
     const messages = (await api('GET', `/api/tickets/${t.id}/messages`)).data.messages;
     const m = messages.find((m) => m.direction === 'inbound' && m.body === body);
@@ -101,7 +101,7 @@ async function findCustomerMessage(c, body) {
   return null;
 }
 
-// Tin đi qua queue nên phải chờ worker ghi xong
+// Messages go through the queue, so wait until the worker has written them
 async function waitForCustomerMessage(c, body, turn) {
   const deadline = Date.now() + 15_000;
   for (;;) {
@@ -115,13 +115,13 @@ async function waitForCustomerMessage(c, body, turn) {
 }
 
 async function seedConversation(c) {
-  let ticketId = null; // lấy từ tin khách, các lượt nhân viên dùng lại
+  let ticketId = null; // taken from the customer's message; the agent turns reuse it
   let lastId = null;
   let created = 0;
   for (let i = 0; i < c.turns.length; i++) {
     const turn = c.turns[i];
     if (turn.from === 'customer') {
-      // Đã có tin thì không gửi lại. Gửi lại cùng externalId cũng an toàn: worker bỏ qua bản trùng
+      // If the message already exists, do not send it again. Sending again with the same externalId is also safe: the worker skips duplicates
       let found = await findCustomerMessage(c, turn.body);
       if (!found) {
         await api('POST', '/api/inbound/messages', {
@@ -134,7 +134,7 @@ async function seedConversation(c) {
       ticketId = found.ticketId;
       lastId = found.messageId;
     } else {
-      // Gửi lại cùng clientMessageId trả 200 với tin đã lưu
+      // Sending again with the same clientMessageId returns 200 with the saved message
       const r = await api('POST', `/api/tickets/${ticketId}/messages`, {
         clientMessageId: uuidFrom(`demo-${c.id}-${i}`), body: turn.body,
       });
@@ -143,7 +143,7 @@ async function seedConversation(c) {
     }
   }
   if (!c.closed) return { created, closedNow: false };
-  // Chỉ đóng khi vừa tạo tin mới, hoặc ticket chưa đóng và chưa ai viết sau tin seed cuối
+  // Only close when a new message was just created, or when the ticket is still open and nobody has written after the last seeded message
   const ticket = (await api('GET', `/api/tickets/${ticketId}`)).data.ticket;
   const msgs = (await api('GET', `/api/tickets/${ticketId}/messages`)).data.messages;
   const nobodyAfter = msgs.at(-1)?.id === lastId;
@@ -160,7 +160,7 @@ async function main() {
 
   let newMsgs = 0;
   let closedNow = 0;
-  // Gửi tuần tự để thứ tự tin nhắn và ticket ổn định
+  // Send in order so the message order and tickets stay stable
   for (const c of CONVERSATIONS) {
     const r = await seedConversation(c);
     newMsgs += r.created;

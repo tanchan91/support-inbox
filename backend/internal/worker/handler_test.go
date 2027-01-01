@@ -23,7 +23,7 @@ func (f fakeReceiver) ReceiveInbound(ctx context.Context, _ inbound.Message, _ t
 	return inbox.Received{}, f(ctx)
 }
 
-// fakeQueue vừa ghi lại tin được gửi đi, vừa ghi lại ack/nack của tin gốc.
+// fakeQueue records both the published message and the ack/nack of the original.
 type fakeQueue struct {
 	failPublish error
 	queue       string
@@ -51,7 +51,7 @@ func (f *fakeQueue) Reject(uint64, bool) error { return errors.New("not used") }
 
 var topology = broker.Topology{RetryDelays: broker.DefaultRetryDelays}
 
-// handle chạy handler với một tin đã được thử lại attempt lần.
+// handle runs the handler with a message that has already been retried attempt times.
 func handle(t *testing.T, receive fakeReceiver, body []byte, attempt int, q *fakeQueue) {
 	t.Helper()
 	if body == nil {
@@ -81,7 +81,7 @@ func TestRouting(t *testing.T) {
 		receive fakeReceiver
 		body    []byte
 		attempt int
-		queue   string // rỗng nghĩa là không gửi đi đâu
+		queue   string // empty means not published anywhere
 		next    int32
 		errKind string
 	}{

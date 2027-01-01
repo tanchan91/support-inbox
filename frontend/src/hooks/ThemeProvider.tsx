@@ -19,7 +19,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const root = document.documentElement
     root.classList.add('theme-switching')
     root.classList.toggle('dark', isDark)
-    // Đợi khung hình sau mới bật lại transition, khi màu mới đã được áp xong.
+    // Wait for the next frame before turning the transition back on, once the new colors are applied.
     const frame = requestAnimationFrame(() => root.classList.remove('theme-switching'))
     return () => cancelAnimationFrame(frame)
   }, [isDark])

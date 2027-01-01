@@ -1,9 +1,9 @@
 name: support-inbox
 
-# Chạy cục bộ: docker compose up --build
-# Mọi cổng chỉ mở trên 127.0.0.1. Không dùng các giá trị mặc định này cho môi trường thật.
+# Run locally: docker compose up --build
+# All ports are bound to 127.0.0.1 only. Do not use these default values in a real environment.
 
-# Bốn tiến trình backend dùng chung một image. Chỉ migrate có build, nên image chỉ được build một lần.
+# The four backend processes share one image. Only migrate has a build, so the image is built only once.
 x-backend: &backend
   image: support-inbox-backend
   pull_policy: never
@@ -20,7 +20,7 @@ services:
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
-      # PostgreSQL 18 dùng thư mục /var/lib/postgresql, không phải /var/lib/postgresql/data.
+      # PostgreSQL 18 uses /var/lib/postgresql, not /var/lib/postgresql/data.
       - postgres-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U support -d support_inbox"]
@@ -33,7 +33,7 @@ services:
     image: mongo:8
     restart: unless-stopped
     command: ["--quiet"]
-    # Không bật xác thực vì chỉ lắng nghe trên máy cục bộ.
+    # Authentication is off because it only listens on the local machine.
     ports:
       - "127.0.0.1:${MONGO_PORT:-27017}:27017"
     volumes:
@@ -48,7 +48,7 @@ services:
   rabbitmq:
     image: rabbitmq:4-management-alpine
     restart: unless-stopped
-    # Dữ liệu được lưu theo tên node nên hostname phải cố định.
+    # Data is stored by node name, so the hostname must stay fixed.
     hostname: rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: support
@@ -68,7 +68,7 @@ services:
   redis:
     image: redis:8-alpine
     restart: unless-stopped
-    # Redis chỉ giữ sự kiện và bộ đếm, không cần ghi xuống đĩa.
+    # Redis only keeps events and counters, so it does not need to write to disk.
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
@@ -112,7 +112,7 @@ services:
       REDIS_URL: "${REDIS_URL:-redis://redis:6379/0}"
       JWT_SECRET: "${JWT_SECRET:-local-only-jwt-secret-change-me-32bytes}"
       COOKIE_SECURE: "${COOKIE_SECURE:-false}"
-      # API chạy sau nginx, nên tin địa chỉ khách từ nginx.
+      # The API runs behind nginx, so it trusts the client address that nginx forwards.
       TRUST_PROXY: "true"
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"
@@ -133,7 +133,7 @@ services:
       HTTP_ADDR: ":8080"
       RABBITMQ_URL: "${RABBITMQ_URL:-amqp://support:local-only-rabbitmq-password@rabbitmq:5672/}"
       INBOUND_TOKEN: "${INBOUND_TOKEN:-local-inbound-token}"
-    # Không publish cổng: nginx là cửa duy nhất vào intake.
+    # Do not publish a port: nginx is the only way into intake.
     healthcheck:
       test: ["CMD", "/intake", "healthcheck"]
       interval: 10s
@@ -144,7 +144,7 @@ services:
   worker:
     <<: *backend
     entrypoint: ["/worker"]
-    # Không đặt container_name để chạy được --scale worker=3.
+    # No container_name so that --scale worker=3 works.
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -158,7 +158,7 @@ services:
       MONGO_DATABASE: "${MONGO_DATABASE:-support_inbox}"
       REDIS_URL: "${REDIS_URL:-redis://redis:6379/0}"
       WORKER_CONCURRENCY: "${WORKER_CONCURRENCY:-8}"
-    # Thời gian để làm xong tin đang xử lý khi nhận SIGTERM.
+    # Time allowed to finish the message being processed when SIGTERM is received.
     stop_grace_period: 30s
     healthcheck:
       test: ["CMD", "/worker", "healthcheck"]

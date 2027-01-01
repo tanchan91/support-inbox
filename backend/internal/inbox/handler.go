@@ -19,7 +19,7 @@ func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
-// Reply phải được bọc bởi auth RequireUser.
+// Reply must be wrapped by auth RequireUser.
 func (h *Handler) Reply(w http.ResponseWriter, r *http.Request) {
 	id, err := ticket.PathID(r)
 	if err != nil {
