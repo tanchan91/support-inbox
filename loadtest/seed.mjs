@@ -141,6 +141,7 @@ function buildMessages(rows, counts, bodies, agentId) {
       const doc = {
         _id: ObjectId(hex(Math.floor(at.getTime() / 1000), 8) + hex(id, 8) + hex(k, 8)),
         ticketId: Long.fromNumber(id),
+        ticketCreatedAt: new Date(created),
         direction: inbound ? 'inbound' : 'outbound',
         channel,
         authorName: inbound ? name : 'Nhân viên demo',

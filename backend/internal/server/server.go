@@ -22,6 +22,7 @@ import (
 	"support-inbox/backend/internal/inbox"
 	"support-inbox/backend/internal/ratelimit"
 	"support-inbox/backend/internal/realtime"
+	"support-inbox/backend/internal/report"
 	"support-inbox/backend/internal/ticket"
 )
 
@@ -63,6 +64,8 @@ func New(d Deps) (http.Handler, error) {
 	draftHandler := draft.NewHandler(draft.NewService(drafts, tickets, messages, notifier))
 	chatHandler := chat.NewHandler(chattoken.New(d.ChatSecret, d.Now), tickets, messages, d.ChatHub)
 
+	reportHandler := report.NewHandler(messages, d.Now)
+
 	user := authHandler.RequireUser
 	mux := http.NewServeMux()
 
@@ -88,6 +91,8 @@ func New(d Deps) (http.Handler, error) {
 	mux.HandleFunc("GET /api/tickets/{id}/draft", user(draftHandler.Get))
 	mux.HandleFunc("POST /api/tickets/{id}/draft", user(draftHandler.Regenerate))
 	mux.HandleFunc("DELETE /api/tickets/{id}/draft", user(draftHandler.Dismiss))
+
+	mux.HandleFunc("GET /api/reports/first-response", user(reportHandler.FirstResponse))
 
 	mux.HandleFunc("GET /api/ws", user(realtime.Handler(d.Hub)))
 

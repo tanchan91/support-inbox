@@ -1,10 +1,10 @@
 import { Command } from 'cmdk'
-import { LogOut, Monitor, Moon, Search, Sun, Ticket as TicketIcon } from 'lucide-react'
+import { ChartColumn, LogOut, Monitor, Moon, Search, Sun, Ticket as TicketIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { Dialog } from '@/components/ui/dialog'
 import { useLogout } from '@/features/auth/useAuth'
-import { BOXES, searchForBox, useInboxParams } from '@/features/tickets/inboxParams'
+import { BOXES, REPORTS_PATH, useInboxLinks } from '@/features/tickets/inboxParams'
 import { useTicketSearch } from '@/features/tickets/queries'
 import { StatusBadge } from '@/features/tickets/StatusBadge'
 import { THEME_OPTIONS, useTheme } from '@/hooks/theme'
@@ -25,8 +25,7 @@ export function CommandPalette({ open, onOpenChange }: Props) {
 function PaletteContent({ close }: { close: () => void }) {
   const [text, setText] = useState('')
   const tickets = useTicketSearch(text.trim())
-  const { params, search } = useInboxParams()
-  const { pathname } = useLocation()
+  const { boxLink, search } = useInboxLinks()
   const navigate = useNavigate()
   const { setTheme } = useTheme()
   const logout = useLogout()
@@ -35,8 +34,9 @@ function PaletteContent({ close }: { close: () => void }) {
     ...BOXES.map(({ value, label, icon }) => ({
       label: `Mở hộp ${label}`,
       icon,
-      run: () => navigate({ pathname, search: searchForBox(params, value) }),
+      run: () => navigate(boxLink(value)),
     })),
+    { label: 'Mở báo cáo thời gian phản hồi', icon: ChartColumn, run: () => navigate(REPORTS_PATH) },
     ...THEME_OPTIONS.map(({ value, label }) => ({
       label: `Giao diện: ${label}`,
       icon: THEME_ICONS[value],

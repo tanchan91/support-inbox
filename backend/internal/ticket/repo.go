@@ -75,6 +75,22 @@ func (r *Repo) Get(ctx context.Context, id int64) (Ticket, error) {
 	return scanOne(r.pool.QueryRow(ctx, `SELECT `+columns+` FROM tickets WHERE id = $1`, id))
 }
 
+// CreatedAt returns the creation time of each of these tickets; unknown ids are left out.
+func (r *Repo) CreatedAt(ctx context.Context, ids []int64) (map[int64]time.Time, error) {
+	rows, err := r.pool.Query(ctx, `SELECT id, created_at FROM tickets WHERE id = ANY($1)`, ids)
+	if err != nil {
+		return nil, err
+	}
+	times := make(map[int64]time.Time, len(ids))
+	var id int64
+	var at time.Time
+	_, err = pgx.ForEachRow(rows, []any{&id, &at}, func() error {
+		times[id] = at
+		return nil
+	})
+	return times, err
+}
+
 func (r *Repo) SetStatus(ctx context.Context, id int64, status Status) (Ticket, error) {
 	t, err := scanOne(r.pool.QueryRow(ctx,
 		`UPDATE tickets SET status = $2 WHERE id = $1 RETURNING `+columns, id, status))

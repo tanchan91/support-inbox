@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { useSearchParams } from 'react-router'
+import { useLocation, useSearchParams } from 'react-router'
 import { CircleCheck, Clock3, Inbox, MessageCircleWarning, type LucideIcon } from 'lucide-react'
 import type { TicketFilter, TicketStatus } from '@/api/types'
 import { TOPICS } from './labels'
@@ -20,6 +20,23 @@ export function searchForBox(params: URLSearchParams, box: Box): string {
   else next.set('box', box)
   const text = next.toString()
   return text ? `?${text}` : ''
+}
+
+export const REPORTS_PATH = '/reports'
+
+// Where the inbox links outside the list lead. The report has its own URL parameters, which mean
+// nothing to the inbox, so leaving it starts from a clean inbox.
+export function useInboxLinks() {
+  const { pathname, search } = useLocation()
+  const onReports = pathname === REPORTS_PATH
+  return {
+    onReports,
+    search: onReports ? '' : search,
+    boxLink: (box: Box) =>
+      onReports
+        ? { pathname: '/', search: searchForBox(new URLSearchParams(), box) }
+        : { pathname, search: searchForBox(new URLSearchParams(search), box) },
+  }
 }
 
 const TOPIC_PARAMS: NonNullable<TicketFilter['topic']>[] = [...TOPICS, 'none']

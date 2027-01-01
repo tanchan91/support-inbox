@@ -44,6 +44,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expectNoSeriousViolations(page)
     })
 
+    test('báo cáo thời gian phản hồi', async ({ page, request }) => {
+      await createTicket(request, 'trợ năng báo cáo')
+      await page.goto('/reports')
+      await page.getByText('Xem số liệu từng ngày').click()
+      await expect(page.getByRole('region', { name: 'Theo kênh' })).toBeVisible()
+      await expectNoSeriousViolations(page)
+    })
+
     test('khung chat của khách', async ({ page, browser, request }) => {
       const customer = newCustomer('trợ năng chat')
       // The customer is a separate context: `page` stays the signed-in agent.

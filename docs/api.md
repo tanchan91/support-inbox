@@ -153,6 +153,22 @@ Gửi lại tin `failed`, xem [channels.md](channels.md).
 ### Email vào và web chat
 `POST /api/inbound/email`, `POST|DELETE /api/inbound/chat/session`, `POST /api/inbound/chat/messages`, `GET /api/chat/messages`, `GET /api/chat/ws`: xem [channels.md](channels.md).
 
+### `GET /api/reports/first-response?days=30&channel=...`
+- `days` từ 1 đến 90, mặc định 30: số ngày tính tới hôm nay, theo giờ Việt Nam. `channel` tuỳ chọn, cùng định dạng với `channel` của tin vào. Sai: `400`.
+
+```ts
+type Stats = { tickets: number; answered: number; medianSeconds: number | null; p90Seconds: number | null };
+// thời gian là null khi chưa ticket nào có trả lời
+
+type Report = {
+  total: Stats;
+  days: (Stats & { date: string })[];       // "2027-01-31", cũ trước mới sau, đủ mọi ngày
+  channels: (Stats & { channel: string })[]; // nhiều ticket trước
+};
+```
+
+→ `200 { "report": Report }`. `channel` chỉ lọc `total` và `days`; `channels` luôn có đủ mọi kênh để so sánh. Cách tính: [reports.md](reports.md).
+
 ### `GET /api/ws`
 WebSocket báo thay đổi, xem [messaging.md](messaging.md).
 

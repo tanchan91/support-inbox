@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { conversation, createTicket, reply, replyBox, ticketLink } from './helpers'
+import { expect, test } from '@playwright/test'
+import { conversation, createTicket, expectNoSidewaysScroll, reply, replyBox, ticketLink } from './helpers'
 
 test('đóng, tìm lại và mở lại ticket', async ({ page, request }) => {
   const ticket = await createTicket(request, 'đóng mở')
@@ -65,19 +65,6 @@ test.describe('màn hình rộng', () => {
     await expect(ticketLink(page, ticket)).toHaveCount(0)
   })
 })
-
-// Checks the page and every scrolling area, because the inbox scrolls inside its regions.
-async function expectNoSidewaysScroll(page: Page) {
-  const wide = await page.evaluate(() =>
-    [...document.querySelectorAll('*')]
-      .filter((element) => {
-        const scrolls = element === document.documentElement || /auto|scroll/.test(getComputedStyle(element).overflowX)
-        return scrolls && element.scrollWidth > element.clientWidth
-      })
-      .map((element) => `${element.tagName} ${element.className}`),
-  )
-  expect(wide).toEqual([])
-}
 
 test.describe('điện thoại 375x812', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true })

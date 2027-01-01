@@ -18,6 +18,7 @@ const (
 type Message struct {
 	ID              string    `json:"id"`
 	TicketID        int64     `json:"ticketId"`
+	TicketCreatedAt time.Time `json:"-"` // copied from the ticket, which never changes it
 	Direction       Direction `json:"direction"`
 	Channel         string    `json:"-"`
 	ExternalID      string    `json:"-"` // only on inbound messages

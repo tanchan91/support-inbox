@@ -9,6 +9,8 @@ const CHANNELS: Record<string, { label: string; icon: typeof Globe }> = {
   zalo: { label: 'Zalo', icon: MessageCircle },
 }
 
+export const channelName = (channel: string) => CHANNELS[channel]?.label ?? channel
+
 type Props = { channel: string; className?: string; labelClassName?: string }
 
 export function ChannelLabel({ channel, className, labelClassName }: Props) {
