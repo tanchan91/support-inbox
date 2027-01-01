@@ -72,3 +72,14 @@ func Wrap(next http.Handler, logger *slog.Logger) http.Handler {
 		next.ServeHTTP(sw, r)
 	})
 }
+
+// Timeout đặt hạn cho các lệnh gọi database trong một request. Hạn này phải ngắn hơn
+// WriteTimeout của server: driver MongoDB mặc định chờ 30 giây khi mất kết nối, lúc
+// đó server đã đóng kết nối và client không nhận được lỗi JSON.
+func Timeout(next http.Handler, limit time.Duration) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), limit)
+		defer cancel()
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}

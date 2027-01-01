@@ -84,7 +84,10 @@ Không có transaction chung, nên dựa vào ba điều: thứ tự ghi cố đ
 | Nhận tin: ghi MongoDB lỗi sau khi có ticket | API trả `500`. Kênh gửi lại cùng `externalId`, tin vào đúng ticket đó, không có bản thừa |
 | Kênh gửi trùng cùng lúc | Unique index ở MongoDB chỉ cho một bản; các request còn lại nhận kết quả của bản đó |
 | Trả lời: chết trước khi cập nhật ticket | Nhân viên bấm gửi lại, cùng `clientMessageId`, nên chỉ bước cập nhật ticket được làm lại |
+| Database không phản hồi | Mỗi request có hạn 5 giây, sau đó trả `500` dạng JSON. Giao diện giữ bản nháp để gửi lại |
 | Lần gửi lại đến sau khi khách đã nhắn tiếp | Câu `UPDATE` có điều kiện thời gian nên không đè lên tin mới hơn |
+
+Tự xem: chạy `docker compose stop mongo`, bấm gửi một câu trả lời (sẽ báo lỗi), chạy `docker compose start mongo`, rồi bấm gửi lại. Hội thoại chỉ có đúng một bản.
 
 Lỗ hổng còn lại, biết trước và chấp nhận ở tuần 1:
 

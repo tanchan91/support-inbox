@@ -24,6 +24,7 @@ services:
 
   mongo:
     image: mongo:8
+    command: ["--quiet"]
     # Không bật xác thực vì chỉ lắng nghe trên máy cục bộ.
     ports:
       - "127.0.0.1:${MONGO_PORT:-27017}:27017"

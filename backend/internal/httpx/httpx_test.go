@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDecode(t *testing.T) {
@@ -75,5 +76,23 @@ func TestWrapRecoversPanic(t *testing.T) {
 	}
 	if w.Header().Get("X-Request-ID") == "" {
 		t.Fatal("missing request id")
+	}
+}
+
+func TestTimeoutReturnsJSONError(t *testing.T) {
+	// Handler giả lập database không trả lời cho tới khi context hết hạn.
+	h := Timeout(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+			WriteError(w, r, r.Context().Err())
+		case <-time.After(5 * time.Second):
+			t.Error("context has no deadline")
+		}
+	}), 10*time.Millisecond)
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), `"code":"internal"`) {
+		t.Fatalf("got %d %s", rec.Code, rec.Body)
 	}
 }

@@ -18,6 +18,9 @@ import (
 	"support-inbox/backend/internal/ticket"
 )
 
+// requestTimeout phải ngắn hơn WriteTimeout (15 giây) trong cmd/api.
+const requestTimeout = 5 * time.Second
+
 type Deps struct {
 	Postgres     *pgxpool.Pool
 	Mongo        *mongo.Database
@@ -64,7 +67,7 @@ func New(d Deps) (http.Handler, error) {
 		httpx.WriteError(w, r, httpx.NotFound("Không tìm thấy đường dẫn"))
 	})
 
-	return httpx.Wrap(mux, d.Logger), nil
+	return httpx.Wrap(httpx.Timeout(mux, requestTimeout), d.Logger), nil
 }
 
 // healthz không đụng database: database chết thì khởi động lại tiến trình cũng vô ích.
