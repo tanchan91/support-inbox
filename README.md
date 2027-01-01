@@ -57,6 +57,8 @@ Xem các queue tại <http://localhost:15672> (`support` / `local-only-rabbitmq-
 docker compose --profile monitoring up -d
 ```
 
+Nếu đang dùng Ollama thì ghi cả hai: `--profile ai --profile monitoring`, vì `--profile` trên dòng lệnh thay thế `COMPOSE_PROFILES` trong `.env` chứ không cộng thêm. Muốn lần nào cũng bật thì đặt `COMPOSE_PROFILES=ai,monitoring` trong `.env`.
+
 Mật khẩu và khoá mặc định chỉ dùng trên máy cá nhân; mọi cổng chỉ mở ở `127.0.0.1`. Đổi giá trị bằng cách chép `.env.example` thành `.env`.
 
 ## Kiến trúc

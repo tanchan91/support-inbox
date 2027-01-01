@@ -6,7 +6,7 @@ Mục tiêu: trả lời được ba câu hỏi mà không phải đọc log. Kh
 
 ## Cách chạy
 
-`docker compose --profile monitoring up -d` chạy thêm Prometheus (<http://localhost:9090>) và Grafana (<http://localhost:3001>, xem không cần đăng nhập, không sửa được). Không bật thì hệ thống vẫn chạy như cũ.
+`docker compose --profile monitoring up -d` chạy thêm Prometheus (<http://localhost:9090>) và Grafana (<http://localhost:3001>, xem không cần đăng nhập, không sửa được). Không bật thì hệ thống vẫn chạy như cũ. `--profile` thay thế `COMPOSE_PROFILES` trong `.env`, nên nếu dùng cả Ollama thì thêm `--profile ai`.
 
 Mỗi tiến trình Go mở `GET /metrics` trên chính cổng HTTP của nó. nginx không chuyển tiếp đường dẫn này nên bên ngoài không xem được. RabbitMQ có sẵn số đo ở cổng 15692.
 
