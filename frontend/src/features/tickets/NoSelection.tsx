@@ -14,10 +14,10 @@ const HEADLINES = {
 }
 
 export function NoSelection() {
-  const { box, q, search } = useInboxParams()
+  const { box, filter, search } = useInboxParams()
   const counts = useTicketCounts().data
   // Same query as the list column, so it makes no extra requests.
-  const first = useTicketList(box === 'all' ? undefined : box, q.trim()).data?.pages[0]?.tickets[0]
+  const first = useTicketList(filter).data?.pages[0]?.tickets[0]
   const navigate = useNavigate()
   const count = box === 'all' ? counts && counts.open + counts.pending + counts.closed : counts?.[box]
 

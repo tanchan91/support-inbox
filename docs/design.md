@@ -55,15 +55,23 @@ Chữ thường phải đạt tương phản 4.5:1, icon và viền điều khi�
 
 Không bao giờ chỉ dùng màu để phân biệt.
 
+## Nhãn ticket
+
+- **Gấp:** nền `foreground`, chữ `background`, icon và chữ "Gấp". Đậm nhất trong danh sách nhưng không dùng thêm màu: hổ phách đã nghĩa là "cần trả lời", đỏ đã nghĩa là lỗi. Ticket đã đóng thì nhãn này nhạt đi, vì không còn việc phải làm. Không gấp thì không hiện gì.
+- **Chủ đề:** chữ thường màu phụ, không có nền, vì chỉ để nhận biết.
+- Ở danh sách và đầu trang hội thoại chỉ để đọc; sửa ở vùng thông tin.
+
 ## Từng phần
 
 **Thanh bên.** Hộp: Cần trả lời, Chờ khách, Đã đóng, Tất cả; số lượng lấy từ `/api/tickets/counts`. Mặc định mở "Cần trả lời". Cuối thanh là menu tài khoản: tên, email, giao diện Sáng/Tối/Theo hệ thống, phím tắt, đăng xuất.
 
-**Danh sách.** Mỗi dòng: ảnh chữ cái đầu, tên khách (đậm khi cần trả lời), thời gian tương đối màu trung tính, tiêu đề, một dòng xem trước, kênh. Nhãn trạng thái chỉ hiện ở hộp "Tất cả" hoặc khi tìm kiếm, vì trong các hộp khác nó lặp lại điều đã biết. Dòng đang chọn có nền `accent` và vạch `primary` bên trái. Cuộn gần cuối thì tự tải thêm, vẫn có nút bấm.
+**Danh sách.** Mỗi dòng: ảnh chữ cái đầu, tên khách (đậm khi cần trả lời), thời gian tương đối màu trung tính, tiêu đề, nhãn gấp, một dòng xem trước, chủ đề, icon kênh. Nhãn trạng thái chỉ hiện ở hộp "Tất cả" hoặc khi tìm kiếm, vì trong các hộp khác nó lặp lại điều đã biết. Dòng đang chọn có nền `accent` và vạch `primary` bên trái. Cuộn gần cuối thì tự tải thêm, vẫn có nút bấm.
 
-**URL là nguồn sự thật.** `/tickets/:id?box=open&q=...`: tải lại trang, quay lại và gửi link đều giữ nguyên ngữ cảnh.
+**Lọc.** Dưới ô tìm kiếm: menu chủ đề (tất cả, từng chủ đề, chưa phân loại) và nút bật/tắt "Gấp". Bộ lọc giữ nguyên khi đổi hộp, kết hợp với tìm kiếm. Không có kết quả thì nói rõ là do bộ lọc và có nút "Bỏ lọc". Danh sách vẫn sắp theo thời gian: đẩy việc gấp lên đầu sẽ làm dòng nhảy chỗ khi AI gán nhãn.
 
-**Đầu trang hội thoại.** Tiêu đề; dòng dưới gồm trạng thái, tên khách, kênh. Ticket cần trả lời có thêm "chờ 9 phút", tính từ tin đầu tiên của khách mà chưa ai trả lời, chứ không phải tin cuối: khách nhắn ba lần thì đã chờ từ lần đầu.
+**URL là nguồn sự thật.** `/tickets/:id?box=open&topic=shipping&urgent=1&q=...`: tải lại trang, quay lại và gửi link đều giữ nguyên ngữ cảnh.
+
+**Đầu trang hội thoại.** Tiêu đề; dòng dưới gồm trạng thái, nhãn gấp, tên khách, kênh. Ticket vừa gấp vừa đang chờ mà thiếu chỗ thì ẩn trạng thái trước ("chờ 9 phút" đã nói điều đó), rồi kênh, rồi tên khách. Ticket cần trả lời có thêm "chờ 9 phút", tính từ tin đầu tiên của khách mà chưa ai trả lời, chứ không phải tin cuối: khách nhắn ba lần thì đã chờ từ lần đầu.
 
 **Hội thoại.** Cột nội dung rộng tối đa 760px ở giữa, có ảnh chữ cái cạnh nhóm tin của khách. Nhóm theo ngày ("Hôm nay", "Hôm qua", ngày đầy đủ). Tin liên tiếp của cùng người trong 5 phút gộp nhóm, chỉ hiện tên một lần. Khách bên trái nền `background`, nhân viên bên phải nền pha `primary` nhạt. Rộng tối đa khoảng 65 ký tự. Link trong tin bấm được (`http`/`https`, mở tab mới, `rel="noopener noreferrer"`), không bao giờ render HTML. Mở ticket thì cuộn xuống cuối; đang đọc tin cũ mà có tin mới thì hiện nút "Tin mới" chứ không tự kéo.
 
@@ -77,6 +85,8 @@ Không bao giờ chỉ dùng màu để phân biệt.
 - Lỗi: một dòng nói lý do và "Thử lại". Hết lượt gọi miễn phí thì nói đúng như vậy.
 - Nháp dài thì thu gọn; khung tin nhắn luôn còn đủ chỗ đọc, nhất là trên điện thoại.
 - Nháp mới tới không được giật ô soạn hay cướp focus khi nhân viên đang gõ.
+
+**Sửa nhãn.** Trong "Ticket này" của vùng thông tin, chủ đề và mức độ là hai menu. Nhãn do AI đặt có ghi "AI chọn"; nhân viên đã sửa thì không ghi gì. Chưa ai đánh giá thì ghi "Chưa phân loại" và "Chưa đánh giá", không ghi "Bình thường". Đổi xong có hiệu lực ngay, lỗi thì báo bằng toast và trở về nhãn cũ.
 
 **Đóng ticket.** Không hỏi xác nhận vì mở lại được; hiện toast có nút "Mở lại". Gọi là "Mở lại" chứ không phải "Hoàn tác": ticket đang chờ khách khi mở lại sẽ thành "Cần trả lời".
 
@@ -94,4 +104,4 @@ Ngắn, chủ động, không cảm thán, không thuật ngữ kỹ thuật. N�
 
 ## Không làm
 
-Không hiển thị tính năng chưa có (gán người, nhãn), không số liệu giả, không trạng thái "đang online" khi hệ thống không biết.
+Không hiển thị tính năng chưa có (gán người), không số liệu giả, không trạng thái "đang online" khi hệ thống không biết.

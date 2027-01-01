@@ -13,7 +13,7 @@ import (
 )
 
 const columns = `id, channel, customer_email, customer_name, subject, status,
-	last_message_preview, last_message_at, created_at, customer_ref`
+	last_message_preview, last_message_at, created_at, customer_ref, topic, topic_by, urgent, urgent_by`
 
 type Repo struct {
 	pool *pgxpool.Pool
@@ -85,6 +85,17 @@ func (r *Repo) SetStatus(ctx context.Context, id int64, status Status) (Ticket, 
 	return t, err
 }
 
+// SetLabels stores the labels an agent chose; a nil one is left as it was. A given label
+// becomes the agent's even when its value does not change.
+func (r *Repo) SetLabels(ctx context.Context, id int64, topic *Topic, urgent *bool) (Ticket, error) {
+	return scanOne(r.pool.QueryRow(ctx, `UPDATE tickets SET
+			topic = COALESCE($2::text, topic),
+			topic_by = CASE WHEN $2::text IS NULL THEN topic_by ELSE 'agent' END,
+			urgent = COALESCE($3::boolean, urgent),
+			urgent_by = CASE WHEN $3::boolean IS NULL THEN urgent_by ELSE 'agent' END
+		WHERE id = $1 RETURNING `+columns, id, topic, urgent))
+}
+
 // escapeLike makes LIKE treat %, _ and \ typed by the user as ordinary characters.
 var escapeLike = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace
 
@@ -102,6 +113,18 @@ func (r *Repo) List(ctx context.Context, filter Filter, cursor *Cursor, limit in
 	if filter.CustomerEmail != "" {
 		args = append(args, filter.CustomerEmail)
 		where = append(where, fmt.Sprintf("customer_email = $%d", len(args)))
+	}
+	switch filter.Topic {
+	case "":
+	case TopicNone:
+		where = append(where, "topic IS NULL")
+	default:
+		args = append(args, filter.Topic)
+		where = append(where, fmt.Sprintf("topic = $%d", len(args)))
+	}
+	if filter.Urgent != nil {
+		args = append(args, *filter.Urgent)
+		where = append(where, fmt.Sprintf("urgent = $%d", len(args)))
 	}
 	if filter.Query != "" {
 		// ILIKE '%...%' needs a sequential scan; it is fast enough for the current number
@@ -160,7 +183,8 @@ func scanOne(row pgx.Row) (Ticket, error) {
 func scan(row pgx.Row) (Ticket, error) {
 	var t Ticket
 	err := row.Scan(&t.ID, &t.Channel, &t.CustomerEmail, &t.CustomerName, &t.Subject, &t.Status,
-		&t.LastMessagePreview, &t.LastMessageAt, &t.CreatedAt, &t.CustomerRef)
+		&t.LastMessagePreview, &t.LastMessageAt, &t.CreatedAt, &t.CustomerRef,
+		&t.Topic, &t.TopicBy, &t.Urgent, &t.UrgentBy)
 	// pgx returns times in the machine's time zone; the API uses UTC by convention.
 	t.LastMessageAt = t.LastMessageAt.UTC()
 	t.CreatedAt = t.CreatedAt.UTC()

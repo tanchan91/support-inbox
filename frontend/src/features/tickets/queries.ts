@@ -8,21 +8,26 @@ import {
 } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api, ApiError } from '@/api/client'
-import type { AiDraft, Delivery, Message, TicketStatus } from '@/api/types'
+import type { AiDraft, Delivery, LabelChange, Message, Ticket, TicketFilter } from '@/api/types'
 import { usePollInterval } from '@/features/realtime/polling'
 import { useDrafts, type SendAttempt } from './drafts'
 
-export function useTicketList(status: TicketStatus | undefined, q: string) {
+export function useTicketList(filter: TicketFilter) {
   const pollInterval = usePollInterval()
   return useInfiniteQuery({
-    queryKey: ['tickets', 'list', status, q],
-    queryFn: ({ pageParam }) => api.listTickets({ status, q }, pageParam),
+    queryKey: ['tickets', 'list', filter],
+    queryFn: ({ pageParam }) => api.listTickets(filter, pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.nextCursor,
     refetchInterval: pollInterval,
-    // While typing a search, keep the old results; when the box changes, do not, so tickets from another box are not shown.
-    placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[2] === status ? previous : undefined,
+    // While typing a search, keep the old results; when the box or a filter changes, do not,
+    // so tickets that do not belong to the new view are not shown.
+    placeholderData: (previous, previousQuery) => {
+      const old = previousQuery?.queryKey[2] as TicketFilter | undefined
+      const sameView =
+        old && old.status === filter.status && old.topic === filter.topic && old.urgent === filter.urgent
+      return sameView ? previous : undefined
+    },
   })
 }
 
@@ -149,6 +154,52 @@ export function useSetStatus(id: number) {
     onError: (error) => toast.error(error.message),
   })
   return mutation
+}
+
+// The label fields an optimistic change touches, taken from source.
+function pickChanged(change: LabelChange, source: Ticket): Partial<Ticket> {
+  return {
+    ...(change.topic !== undefined && { topic: source.topic, topicBy: source.topicBy }),
+    ...(change.urgent !== undefined && { urgent: source.urgent, urgentBy: source.urgentBy }),
+  }
+}
+
+export function useSetLabels(ticketId: number) {
+  const queryClient = useQueryClient()
+  const mutationKey = ['labels', ticketId]
+  const queryKey = ['ticket', ticketId]
+  const patch = (fields: Partial<Ticket>) =>
+    queryClient.setQueryData<Ticket>(queryKey, (old) => old && { ...old, ...fields })
+
+  return useMutation({
+    mutationKey,
+    // Two quick changes reach the server in the order they were made.
+    scope: { id: `labels-${ticketId}` },
+    mutationFn: (change: LabelChange) => api.setLabels(ticketId, change),
+    onMutate: async (change) => {
+      // A GET sent before this change would bring the old labels back.
+      await queryClient.cancelQueries({ queryKey })
+      const previous = queryClient.getQueryData<Ticket>(queryKey)
+      patch({
+        ...(change.topic !== undefined && { topic: change.topic, topicBy: 'agent' }),
+        ...(change.urgent !== undefined && { urgent: change.urgent, urgentBy: 'agent' }),
+      })
+      return { previous }
+    },
+    onError: (error, change, context) => {
+      // Only the changed fields go back, so another change made meanwhile is not undone.
+      if (context?.previous) patch(pickChanged(change, context.previous))
+      toast.error(error.message)
+    },
+    onSettled: () => {
+      // While another change is still waiting, reloading would briefly undo it on screen.
+      if (queryClient.isMutating({ mutationKey }) > 1) return
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey }),
+        queryClient.invalidateQueries({ queryKey: ['tickets'] }),
+      ])
+    },
+  })
 }
 
 // A reply that is only saved or queued must not be announced as received by the customer.

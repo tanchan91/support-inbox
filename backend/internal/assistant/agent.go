@@ -14,6 +14,7 @@ import (
 
 	"support-inbox/backend/internal/draft"
 	"support-inbox/backend/internal/knowledge"
+	"support-inbox/backend/internal/ticket"
 )
 
 const (
@@ -66,20 +67,25 @@ func NewAgent(model Model, search Searcher, limiter *Limiter) *Agent {
 type run struct {
 	search Searcher
 	found  map[string]knowledge.Chunk // what the model has been shown, by id
+	labels draft.Labels               // the latest valid value of each
 }
 
-// Run drafts an answer to the conversation. The result is ready or handoff. The usage is
-// valid also when it returns an error; its duration leaves out waiting for the limiter.
+// Run drafts an answer to the conversation. The result is ready or handoff, with whatever
+// labels the model gave. The usage is valid also when it returns an error; its duration
+// leaves out waiting for the limiter.
 func (a *Agent) Run(ctx context.Context, c Conversation) (res draft.Result, usage draft.Usage, err error) {
 	started := time.Now()
 	var waited time.Duration
+	r := &run{search: a.search, found: map[string]knowledge.Chunk{}}
 	defer func() {
+		if err == nil {
+			res.Labels = r.labels
+		}
 		res.Model = a.model.Name()
 		usage.Duration = time.Since(started) - waited
 		draftDuration.Observe(usage.Duration.Seconds())
 	}()
 
-	r := &run{search: a.search, found: map[string]knowledge.Chunk{}}
 	// Searching before the first call lets most questions take a single call.
 	chunks, err := r.lookUp(ctx, Query(c.Messages))
 	if err != nil {
@@ -126,6 +132,9 @@ func (a *Agent) Run(ctx context.Context, c Conversation) (res draft.Result, usag
 			if tc.Name != toolPropose && tc.Name != toolHandOff {
 				continue
 			}
+			// Taken even from a rejected draft, and never a reason to reject one: a label is
+			// not worth another model call.
+			r.label(tc)
 			result, problem := r.end(tc)
 			if problem == "" {
 				return result, usage, nil
@@ -167,6 +176,16 @@ func (r *run) lookUp(ctx context.Context, query string) ([]knowledge.Chunk, erro
 		r.found[c.ID] = c
 	}
 	return chunks, nil
+}
+
+// label keeps the valid labels of an ending call.
+func (r *run) label(c Call) {
+	if s, _ := c.Args["topic"].(string); slices.Contains(ticket.Topics, ticket.Topic(s)) {
+		r.labels.Topic = new(ticket.Topic(s))
+	}
+	if urgent, ok := c.Args["urgent"].(bool); ok {
+		r.labels.Urgent = &urgent
+	}
 }
 
 // end checks a call that ends the run. problem is what the model has to fix, or empty

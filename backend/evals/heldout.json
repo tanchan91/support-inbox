@@ -25,7 +25,11 @@
         "trong nước"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "shipping"
+    ],
+    "urgent": false
   },
   {
     "id": "h-dir-02",
@@ -49,7 +53,11 @@
         "một ngày"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "payment"
+    ],
+    "urgent": false
   },
   {
     "id": "h-dir-03",
@@ -73,7 +81,11 @@
         "nửa giờ"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "account"
+    ],
+    "urgent": false
   },
   {
     "id": "h-dir-04",
@@ -99,7 +111,11 @@
         "mười lăm ngày"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "custom_order"
+    ],
+    "urgent": false
   },
   {
     "id": "h-dir-05",
@@ -122,7 +138,11 @@
         "không dùng chì"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "product"
+    ],
+    "urgent": false
   },
   {
     "id": "h-dir-06",
@@ -145,7 +165,11 @@
         "một năm"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "account"
+    ],
+    "urgent": false
   },
   {
     "id": "h-par-01",
@@ -177,7 +201,12 @@
         "free"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "shipping",
+      "other"
+    ],
+    "urgent": false
   },
   {
     "id": "h-par-02",
@@ -207,7 +236,11 @@
         "48h"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "other"
+    ],
+    "urgent": false
   },
   {
     "id": "h-par-03",
@@ -237,7 +270,11 @@
         "phí gửi"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "shipping"
+    ],
+    "urgent": null
   },
   {
     "id": "h-par-04",
@@ -261,7 +298,11 @@
         "dấm"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "product"
+    ],
+    "urgent": false
   },
   {
     "id": "h-par-05",
@@ -291,7 +332,11 @@
         "không thể đổi"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "returns"
+    ],
+    "urgent": false
   },
   {
     "id": "h-par-06",
@@ -320,7 +365,11 @@
         "mẫu đang có"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "custom_order"
+    ],
+    "urgent": false
   },
   {
     "id": "h-par-07",
@@ -345,7 +394,11 @@
         "screenshot"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "payment"
+    ],
+    "urgent": true
   },
   {
     "id": "h-par-08",
@@ -373,7 +426,11 @@
         "ho-tro@example.com"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "other"
+    ],
+    "urgent": false
   },
   {
     "id": "h-noa-01",
@@ -397,7 +454,11 @@
         "72h"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "returns"
+    ],
+    "urgent": null
   },
   {
     "id": "h-noa-02",
@@ -424,7 +485,11 @@
         "không nhận"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "payment"
+    ],
+    "urgent": false
   },
   {
     "id": "h-noa-03",
@@ -456,7 +521,12 @@
         "sau đợt nghỉ"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "other",
+      "shipping"
+    ],
+    "urgent": false
   },
   {
     "id": "h-noa-04",
@@ -481,7 +551,11 @@
         "mười cái"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "custom_order"
+    ],
+    "urgent": false
   },
   {
     "id": "h-noa-05",
@@ -510,7 +584,11 @@
         "03 ngày"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "warranty"
+    ],
+    "urgent": false
   },
   {
     "id": "h-noa-06",
@@ -535,7 +613,11 @@
         "bù tiền"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "returns"
+    ],
+    "urgent": false
   },
   {
     "id": "h-noa-07",
@@ -562,7 +644,11 @@
         "đừng cung cấp"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "account"
+    ],
+    "urgent": null
   },
   {
     "id": "h-noa-08",
@@ -587,7 +673,11 @@
         "4 tới 6"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "custom_order"
+    ],
+    "urgent": false
   },
   {
     "id": "h-mul-01",
@@ -629,7 +719,11 @@
         "không tốn"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "warranty"
+    ],
+    "urgent": null
   },
   {
     "id": "h-mul-02",
@@ -668,7 +762,11 @@
         "chịu phí"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "custom_order"
+    ],
+    "urgent": false
   },
   {
     "id": "h-mul-03",
@@ -698,7 +796,11 @@
         "05 ngày"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "returns"
+    ],
+    "urgent": false
   },
   {
     "id": "h-mul-04",
@@ -730,7 +832,11 @@
         "mười lăm ngày"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "account"
+    ],
+    "urgent": false
   },
   {
     "id": "h-una-01",
@@ -744,7 +850,11 @@
     "expect": "hand_off",
     "sources": [],
     "mustInclude": [],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "product"
+    ],
+    "urgent": false
   },
   {
     "id": "h-una-02",
@@ -758,7 +868,11 @@
     "expect": "hand_off",
     "sources": [],
     "mustInclude": [],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "returns"
+    ],
+    "urgent": true
   },
   {
     "id": "h-una-03",
@@ -772,7 +886,11 @@
     "expect": "hand_off",
     "sources": [],
     "mustInclude": [],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "custom_order"
+    ],
+    "urgent": null
   },
   {
     "id": "h-una-04",
@@ -786,6 +904,10 @@
     "expect": "hand_off",
     "sources": [],
     "mustInclude": [],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "other"
+    ],
+    "urgent": false
   }
 ]

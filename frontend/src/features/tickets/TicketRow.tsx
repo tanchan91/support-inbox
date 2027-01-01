@@ -6,7 +6,9 @@ import { cn } from '@/lib/cn'
 import { formatFull, formatRelative } from '@/lib/time'
 import { useDrafts } from './drafts'
 import { ChannelLabel } from './ChannelLabel'
+import { TOPIC_LABELS } from './labels'
 import { StatusBadge } from './StatusBadge'
+import { UrgentBadge } from './UrgentBadge'
 
 type Props = {
   ticket: Ticket
@@ -55,6 +57,7 @@ export function TicketRow({ ticket, search, isSelected, showStatus, now }: Props
           </span>
           <span className="flex items-center gap-2">
             <span className="min-w-0 flex-1 truncate">{ticket.subject}</span>
+            <UrgentBadge ticket={ticket} />
             {showStatus && <StatusBadge status={ticket.status} />}
           </span>
           <span className="flex items-baseline gap-2 text-xs text-muted-foreground">
@@ -68,7 +71,8 @@ export function TicketRow({ ticket, search, isSelected, showStatus, now }: Props
                 ticket.lastMessagePreview
               )}
             </span>
-            <ChannelLabel channel={ticket.channel} className="max-w-24 shrink-0 self-center" />
+            {ticket.topic && <span className="max-w-28 shrink-0 truncate">{TOPIC_LABELS[ticket.topic]}</span>}
+            <ChannelLabel channel={ticket.channel} className="shrink-0 self-center" labelClassName="sr-only" />
           </span>
         </span>
       </Link>

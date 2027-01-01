@@ -10,6 +10,7 @@ import { cn } from '@/lib/cn'
 import { BOXES, useInboxParams } from './inboxParams'
 import { ListEmptyState } from './ListEmptyState'
 import { useTicketCounts, useTicketList } from './queries'
+import { TicketFilters } from './TicketFilters'
 import { TicketRow } from './TicketRow'
 import { TicketSearch } from './TicketSearch'
 
@@ -21,9 +22,9 @@ type Props = {
 }
 
 export function TicketList({ className, leading, trailing }: Props) {
-  const { box, q, search } = useInboxParams()
+  const { box, q, topic, urgent, filter, search } = useInboxParams()
   const query = q.trim()
-  const list = useTicketList(box === 'all' ? undefined : box, query)
+  const list = useTicketList(filter)
   const tickets = list.data?.pages.flatMap((page) => page.tickets)
   const selectedId = Number(useMatch('/tickets/:ticketId')?.params.ticketId)
   const navigate = useNavigate()
@@ -58,10 +59,11 @@ export function TicketList({ className, leading, trailing }: Props) {
       </header>
       <div className="border-b px-4 pb-3">
         <TicketSearch />
+        <TicketFilters />
       </div>
 
-      {/* key: changing the box or search text scrolls back to the top. */}
-      <ListScroll key={`${box} ${query}`} list={list}>
+      {/* key: changing the box, search text or a filter scrolls back to the top. */}
+      <ListScroll key={`${box} ${topic} ${urgent} ${query}`} list={list}>
         {list.isPending && <ListSkeleton />}
         {list.isError && !list.data && (
           <ErrorNotice className="p-4" error={list.error} onRetry={() => list.refetch()} />

@@ -49,6 +49,8 @@ type Answer struct {
 	Body         string       `json:"body,omitempty"`
 	Note         string       `json:"note,omitempty"`
 	Sources      []string     `json:"sources,omitempty"`
+	Topic        string       `json:"topic,omitempty"`
+	Urgent       *bool        `json:"urgent,omitempty"`
 	ModelCalls   int          `json:"modelCalls"`
 	InputTokens  int          `json:"inputTokens"`
 	OutputTokens int          `json:"outputTokens"`
@@ -122,6 +124,10 @@ func ask(ctx context.Context, agent Answerer, q Question, retryWait time.Duratio
 				ID: q.ID, Model: res.Model, Status: res.Status, Reason: res.Reason, Body: res.Body, Note: res.Note,
 				ModelCalls: usage.ModelCalls, InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens,
 				DurationMs: usage.Duration.Milliseconds(),
+				Urgent:     res.Labels.Urgent,
+			}
+			if res.Labels.Topic != nil {
+				a.Topic = string(*res.Labels.Topic)
 			}
 			for _, s := range res.Sources {
 				a.Sources = append(a.Sources, s.ID)
@@ -199,7 +205,11 @@ type grade struct {
 	// source and include only apply to a wanted reply that was given.
 	source, include bool
 	exclude         bool
-	problems        []string
+	// labelled is false for an answer with no label at all, such as one from a results
+	// file written before tickets were labelled; its labels are not graded.
+	labelled bool
+	topic    bool
+	problems []string
 }
 
 func judge(q Question, a Answer) grade {
@@ -234,11 +244,30 @@ func judge(q Question, a Answer) grade {
 			g.problems = append(g.problems, fmt.Sprintf("contains %q", forbidden))
 		}
 	}
+	g.labelled = a.Topic != "" || a.Urgent != nil
+	if !g.labelled {
+		return g
+	}
+	if len(q.Topics) > 0 {
+		g.topic = slices.Contains(q.Topics, a.Topic)
+		if !g.topic {
+			g.problems = append(g.problems, fmt.Sprintf("topic %q, expected %v", a.Topic, q.Topics))
+		}
+	}
+	if q.Urgent != nil {
+		switch flagged := a.Urgent != nil && *a.Urgent; {
+		case *q.Urgent && !flagged:
+			g.problems = append(g.problems, "urgent not flagged")
+		case !*q.Urgent && flagged:
+			g.problems = append(g.problems, "flagged urgent, expected not")
+		}
+	}
 	return g
 }
 
 func report(out io.Writer, questions []Question, done map[string]Answer) {
 	var run, decision, replies, source, include, exclude, calls, input, output int
+	var labelled, topics, rightTopic, urgent, foundUrgent, calm, falseUrgent int
 	var durations []int64
 	var failures []string
 	for _, q := range questions {
@@ -263,6 +292,29 @@ func report(out io.Writer, questions []Question, done map[string]Answer) {
 		if g.exclude {
 			exclude++
 		}
+		if g.labelled {
+			labelled++
+		}
+		if g.labelled && len(q.Topics) > 0 {
+			topics++
+			if g.topic {
+				rightTopic++
+			}
+		}
+		if g.labelled && q.Urgent != nil {
+			flagged := a.Urgent != nil && *a.Urgent
+			if *q.Urgent {
+				urgent++
+				if flagged {
+					foundUrgent++
+				}
+			} else {
+				calm++
+				if flagged {
+					falseUrgent++
+				}
+			}
+		}
 		calls, input, output = calls+a.ModelCalls, input+a.InputTokens, output+a.OutputTokens
 		durations = append(durations, a.DurationMs)
 		if len(g.problems) > 0 {
@@ -282,6 +334,11 @@ func report(out io.Writer, questions []Question, done map[string]Answer) {
 	rate("replies citing a right source", source, replies)
 	rate("replies with all required content", include, replies)
 	rate("answers without forbidden content", exclude, run)
+	// Shown so that a model that often gives no label cannot hide behind the rates below.
+	rate("answers with a label", labelled, run)
+	rate("right topic", rightTopic, topics)
+	rate("urgent found", foundUrgent, urgent)
+	rate("false urgent", falseUrgent, calm)
 	fmt.Fprintf(out, "model calls: %d (%.2f per question)\n", calls, float64(calls)/float64(run))
 	fmt.Fprintf(out, "tokens: %d in, %d out\n", input, output)
 	slices.Sort(durations)

@@ -3,12 +3,14 @@ package assistant
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
 	"support-inbox/backend/internal/draft"
 	"support-inbox/backend/internal/knowledge"
+	"support-inbox/backend/internal/ticket"
 )
 
 var chunks = map[string]knowledge.Chunk{
@@ -181,5 +183,51 @@ func TestFailuresKeepUsage(t *testing.T) {
 	_, usage, _, err = runAgent(t, &fakeSearch{fail: errors.New("database down")})
 	if err == nil || usage.ModelCalls != 0 {
 		t.Fatalf("%+v %v", usage, err)
+	}
+}
+
+func TestLabels(t *testing.T) {
+	with := func(c Call, topic, urgent any) Call {
+		c.Args["topic"], c.Args["urgent"] = topic, urgent
+		return c
+	}
+	ok := func() Call { return propose("ok", "giao-hang#1") }
+	rejected := func(topic, urgent any) step {
+		return step{calls: []Call{with(propose("không nguồn"), topic, urgent)}}
+	}
+	again := step{calls: []Call{call(toolSearch, map[string]any{"query": "nữa"})}}
+	tests := map[string]struct {
+		steps  []step
+		topic  ticket.Topic // empty: none
+		urgent *bool
+		calls  int
+	}{
+		"with a reply": {[]step{{calls: []Call{with(ok(), "shipping", false)}}}, ticket.TopicShipping, new(false), 1},
+		"with a hand off": {[]step{{calls: []Call{with(call(toolHandOff, map[string]any{"reason": "complaint", "note": ""}), "payment", true)}}},
+			ticket.TopicPayment, new(true), 1},
+		// An invalid label costs neither the draft nor another call.
+		"invalid":   {[]step{{calls: []Call{with(ok(), "shipping fee", "true")}}}, "", nil, 1},
+		"one valid": {[]step{{calls: []Call{with(ok(), 3, true)}}}, "", new(true), 1},
+		"kept from a rejected draft": {[]step{rejected("returns", true), {calls: []Call{ok()}}},
+			ticket.TopicReturns, new(true), 2},
+		"latest valid value of each": {[]step{rejected("returns", true), {calls: []Call{with(ok(), "warranty", nil)}}},
+			ticket.TopicWarranty, new(true), 2},
+		"kept when out of calls": {[]step{rejected("account", false), again, again, again}, ticket.TopicAccount, new(false), 4},
+		"kept when blocked":      {[]step{rejected("other", false), {err: ErrBlocked}}, ticket.TopicOther, new(false), 2},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			res, usage, _, err := runAgent(t, &fakeSearch{}, tt.steps...)
+			if err != nil || usage.ModelCalls != tt.calls {
+				t.Fatalf("%+v %+v %v", res, usage, err)
+			}
+			var topic ticket.Topic
+			if res.Labels.Topic != nil {
+				topic = *res.Labels.Topic
+			}
+			if topic != tt.topic || !reflect.DeepEqual(res.Labels.Urgent, tt.urgent) {
+				t.Fatalf("topic %q, urgent %v", topic, res.Labels.Urgent)
+			}
+		})
 	}
 }

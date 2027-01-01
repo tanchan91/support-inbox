@@ -17,6 +17,35 @@ const (
 	StatusClosed  Status = "closed"
 )
 
+// Topic says what a ticket is about, see docs/ai.md.
+type Topic string
+
+const (
+	TopicShipping    Topic = "shipping"
+	TopicReturns     Topic = "returns"
+	TopicWarranty    Topic = "warranty"
+	TopicPayment     Topic = "payment"
+	TopicProduct     Topic = "product"
+	TopicCustomOrder Topic = "custom_order"
+	TopicAccount     Topic = "account"
+	TopicOther       Topic = "other"
+)
+
+// Topics lists every topic; the CHECK constraint on tickets.topic holds the same values.
+var Topics = []Topic{TopicShipping, TopicReturns, TopicWarranty, TopicPayment,
+	TopicProduct, TopicCustomOrder, TopicAccount, TopicOther}
+
+// TopicNone is not a topic: as a filter it selects the tickets that have none.
+const TopicNone Topic = "none"
+
+// Labeler says who set a label. The AI never overwrites what an agent set.
+type Labeler string
+
+const (
+	LabelerAI    Labeler = "ai"
+	LabelerAgent Labeler = "agent"
+)
+
 type Ticket struct {
 	ID                 int64     `json:"id"`
 	Channel            string    `json:"channel"`
@@ -27,6 +56,10 @@ type Ticket struct {
 	LastMessagePreview string    `json:"lastMessagePreview"`
 	LastMessageAt      time.Time `json:"lastMessageAt"`
 	CreatedAt          time.Time `json:"createdAt"`
+	Topic              *Topic    `json:"topic"`   // nil: not labelled yet
+	TopicBy            *Labeler  `json:"topicBy"` // nil when Topic is nil
+	Urgent             bool      `json:"urgent"`
+	UrgentBy           *Labeler  `json:"urgentBy"` // nil: nobody has judged it
 	// CustomerRef is not exposed: on web chat it is the id of the customer's session.
 	CustomerRef string `json:"-"`
 }
@@ -48,6 +81,8 @@ var (
 	ErrOpenTicketExists = errors.New("customer already has an active ticket")
 	ErrInvalidStatus    = errors.New("invalid status")
 	ErrInvalidCursor    = errors.New("invalid cursor")
+	ErrInvalidTopic     = errors.New("invalid topic")
+	ErrNoLabels         = errors.New("no label to set")
 )
 
 // Filter holds the list conditions; an empty field means no filtering on that field.
@@ -55,6 +90,8 @@ type Filter struct {
 	Status        Status
 	Query         string // searches name, email, subject and last message
 	CustomerEmail string // exact match
+	Topic         Topic  // TopicNone: tickets without a topic
+	Urgent        *bool
 }
 
 // Cursor points to the last ticket of the previous page (keyset pagination).

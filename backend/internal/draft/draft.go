@@ -4,6 +4,8 @@ package draft
 import (
 	"errors"
 	"time"
+
+	"support-inbox/backend/internal/ticket"
 )
 
 type Status string
@@ -65,7 +67,14 @@ type Job struct {
 	Canceled bool
 }
 
-// Result is how a job ended. Only the fields that belong to Status are set.
+// Labels is how the model classified the ticket. A nil field means it gave no valid value.
+type Labels struct {
+	Topic  *ticket.Topic
+	Urgent *bool
+}
+
+// Result is how a job ended. Only the fields that belong to Status are set, apart from
+// Labels, which go with any status.
 type Result struct {
 	Status  Status
 	Body    string
@@ -74,6 +83,7 @@ type Result struct {
 	Sources []Source
 	Error   Failure
 	Model   string
+	Labels  Labels
 }
 
 // Usage is what one run cost. The row adds up the usage of all its runs.

@@ -89,6 +89,7 @@ CI (`.github/workflows/ci.yml`) chạy các bước tương đương, thêm `-ra
 - Redis chỉ giữ thứ được phép mất. Không đặt chống trùng ở đó.
 - WebSocket chỉ báo ticket nào vừa đổi, không gửi nội dung. Trình duyệt tải lại qua API.
 - AI không bao giờ tự gửi. Nháp phải dẫn nguồn có thật, và nhân viên luôn duyệt.
+- AI gắn nhãn ticket trong cùng lượt gọi soạn nháp, và không ghi đè nhãn nhân viên đã đặt.
 - Khung chat nhận diện khách bằng cookie đã ký, không bằng email khách tự gõ.
 - Nhãn Prometheus không chứa id hay email.
 - Dùng `net/http` và SQL viết tay với pgx: không thêm web framework hay ORM.

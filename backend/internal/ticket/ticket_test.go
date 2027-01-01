@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -99,6 +100,11 @@ func TestListFilterParams(t *testing.T) {
 			want: Filter{Status: StatusOpen, Query: "Đăng", CustomerEmail: "a@example.com"}},
 		{query: "q=+" + long + "+", want: Filter{Query: long}},
 		{query: "q=" + long + "a", badField: "q"},
+		{query: "topic=&urgent=", want: Filter{}},
+		{query: "topic=custom_order&urgent=true", want: Filter{Topic: TopicCustomOrder, Urgent: new(true)}},
+		{query: "topic=none&urgent=false", want: Filter{Topic: TopicNone, Urgent: new(false)}},
+		{query: "topic=refunds", badField: "topic"},
+		{query: "urgent=1", badField: "urgent"},
 		{query: "q=a%00b", badField: "q"},
 		{query: "q=%ff", badField: "q"},
 		{query: "customerEmail=%00", badField: "customerEmail"},
@@ -112,7 +118,7 @@ func TestListFilterParams(t *testing.T) {
 			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"fields":{"`+tt.badField+`":`) {
 				t.Errorf("%q: got %d %s", tt.query, w.Code, w.Body)
 			}
-		} else if w.Code != http.StatusOK || got != tt.want {
+		} else if w.Code != http.StatusOK || !reflect.DeepEqual(got, tt.want) {
 			t.Errorf("%q: got %d %+v, want %+v", tt.query, w.Code, got, tt.want)
 		}
 	}
@@ -148,3 +154,52 @@ func TestHandlerValidation(t *testing.T) {
 type noopNotifier struct{}
 
 func (noopNotifier) TicketChanged(context.Context, int64) {}
+
+// labelStore records what an update passes down.
+type labelStore struct {
+	Store
+	calls  int
+	topic  *Topic
+	urgent *bool
+}
+
+func (s *labelStore) SetLabels(_ context.Context, id int64, topic *Topic, urgent *bool) (Ticket, error) {
+	s.calls, s.topic, s.urgent = s.calls+1, topic, urgent
+	return Ticket{ID: id}, nil
+}
+
+func TestUpdateLabels(t *testing.T) {
+	tests := []struct {
+		body   string
+		status int
+		topic  *Topic
+		urgent *bool
+	}{
+		{body: `{"topic":"returns"}`, status: 200, topic: new(TopicReturns)},
+		{body: `{"urgent":false}`, status: 200, urgent: new(false)},
+		{body: `{"topic":"other","urgent":true}`, status: 200, topic: new(TopicOther), urgent: new(true)},
+		{body: `{}`, status: 400},
+		{body: `{"topic":null}`, status: 400},
+		{body: `{"urgent":null}`, status: 400},
+		{body: `{"topic":null,"urgent":true}`, status: 400},
+		{body: `{"topic":"none"}`, status: 400},
+		{body: `{"topic":""}`, status: 400},
+		{body: `{"urgent":"true"}`, status: 400},
+		{body: `{"status":"closed"}`, status: 400},
+	}
+	for _, tt := range tests {
+		store := &labelStore{}
+		mux := http.NewServeMux()
+		mux.HandleFunc("PATCH /api/tickets/{id}/labels", NewHandler(NewService(store, noopNotifier{})).UpdateLabels)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("PATCH", "/api/tickets/1/labels", strings.NewReader(tt.body)))
+		wantCalls := 0
+		if tt.status == 200 {
+			wantCalls = 1
+		}
+		if w.Code != tt.status || store.calls != wantCalls ||
+			!reflect.DeepEqual(store.topic, tt.topic) || !reflect.DeepEqual(store.urgent, tt.urgent) {
+			t.Errorf("%s: got %d %s, %d calls %v %v", tt.body, w.Code, w.Body, store.calls, store.topic, store.urgent)
+		}
+	}
+}

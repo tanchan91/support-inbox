@@ -181,34 +181,54 @@ func (r *Repo) Claim(ctx context.Context, lease time.Duration) (Job, error) {
 	return j, err
 }
 
-// Finish stores the result. stored is false when the job no longer owns the row: the
-// customer wrote again, another worker took over or the agent dismissed it. The usage is
-// recorded either way, the calls were made.
+// Finish stores the result and puts its labels on the ticket. stored is false when the job
+// no longer owns the row: the customer wrote again, another worker took over or the agent
+// dismissed it. The usage is recorded either way, the calls were made.
 func (r *Repo) Finish(ctx context.Context, job Job, res Result, usage Usage) (stored bool, err error) {
-	// The share lock makes a reply being sent now wait, so that it either is seen here or
-	// finds the finished draft when it records the outcome.
-	err = r.withTicket(ctx, job.TicketID, "FOR SHARE", func(tx pgx.Tx, status ticket.Status) error {
+	// The lock makes a reply being sent now wait, so that it either is seen here or finds
+	// the finished draft when it records the outcome. It must be the write lock from the
+	// start: upgrading a share lock to write the labels could deadlock with that reply.
+	err = r.withTicket(ctx, job.TicketID, "FOR NO KEY UPDATE", func(tx pgx.Tx, status ticket.Status) error {
 		if status != ticket.StatusOpen {
-			res = Result{Status: StatusCanceled, Model: res.Model}
+			// The labels still describe what the customer asked for.
+			res = Result{Status: StatusCanceled, Model: res.Model, Labels: res.Labels}
 		}
 		sources := res.Sources
 		if sources == nil {
 			sources = []Source{}
 		}
 		tag, err := tx.Exec(ctx, `UPDATE ai_drafts SET status = $3, body = NULLIF($4, ''), reason = NULLIF($5, ''),
-				note = NULLIF($6, ''), sources = $7, error = NULLIF($8, ''), model = NULLIF($9, ''), finished_at = now()
+				note = NULLIF($6, ''), sources = $7, error = NULLIF($8, ''), model = NULLIF($9, ''),
+				topic = $10, urgent = $11, finished_at = now()
 			WHERE id = $1 AND revision = $2 AND status = 'pending'`,
-			job.ID, job.Revision, res.Status, strings.TrimSpace(res.Body), res.Reason, res.Note, sources, res.Error, res.Model)
+			job.ID, job.Revision, res.Status, strings.TrimSpace(res.Body), res.Reason, res.Note, sources, res.Error, res.Model,
+			res.Labels.Topic, res.Labels.Urgent)
 		if err != nil {
 			return err
 		}
 		stored = tag.RowsAffected() > 0
+		if stored {
+			if err := label(ctx, tx, job.TicketID, res.Labels); err != nil {
+				return err
+			}
+		}
 		return addUsage(ctx, tx, job.ID, usage)
 	})
 	if err == nil && stored {
 		Finished.WithLabelValues(string(res.Status)).Inc()
 	}
 	return stored, err
+}
+
+// label puts the AI's labels on the ticket, except over one an agent has set.
+func label(ctx context.Context, tx pgx.Tx, ticketID int64, l Labels) error {
+	_, err := tx.Exec(ctx, `UPDATE tickets SET
+			topic = CASE WHEN $2::text IS NOT NULL AND topic_by IS DISTINCT FROM 'agent' THEN $2::text ELSE topic END,
+			topic_by = CASE WHEN $2::text IS NOT NULL AND topic_by IS DISTINCT FROM 'agent' THEN 'ai' ELSE topic_by END,
+			urgent = CASE WHEN $3::boolean IS NOT NULL AND urgent_by IS DISTINCT FROM 'agent' THEN $3::boolean ELSE urgent END,
+			urgent_by = CASE WHEN $3::boolean IS NOT NULL AND urgent_by IS DISTINCT FROM 'agent' THEN 'ai' ELSE urgent_by END
+		WHERE id = $1`, ticketID, l.Topic, l.Urgent)
+	return err
 }
 
 // Retry puts the job back to be claimed again after delay, unless it no longer owns the

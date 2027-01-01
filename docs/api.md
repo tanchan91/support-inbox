@@ -44,6 +44,8 @@ type User = { id: number; email: string; name: string };
 type TicketStatus = "open" | "pending" | "closed";
 // open: chờ nhân viên; pending: đã trả lời, chờ khách; closed: đã xong
 
+type Topic = "shipping" | "returns" | "warranty" | "payment" | "product" | "custom_order" | "account" | "other";
+
 type Ticket = {
   id: number;
   channel: string;
@@ -54,6 +56,10 @@ type Ticket = {
   lastMessagePreview: string; // tối đa 140 ký tự (rune)
   lastMessageAt: string;
   createdAt: string;
+  topic: Topic | null;                // null: chưa phân loại
+  topicBy: "ai" | "agent" | null;     // ai đặt topic; null khi topic là null
+  urgent: boolean;                    // false khi chưa ai đánh giá
+  urgentBy: "ai" | "agent" | null;    // null: chưa ai đánh giá
 };
 
 type Message = {
@@ -67,7 +73,7 @@ type Message = {
 };
 ```
 
-Ý nghĩa của `delivery`: [channels.md](channels.md).
+Ý nghĩa của `delivery`: [channels.md](channels.md). Ý nghĩa từng `topic` và `urgent`: [ai.md](ai.md#phân-loại-ticket).
 
 ## Endpoint
 
@@ -102,8 +108,10 @@ Body `{ "email", "password" }` → `200 { "user": User }` và đặt cookie.
 - Gửi lại cùng `(channel, externalId)` vẫn `202`; `worker` bỏ qua bản trùng, không đổi dữ liệu.
 - Do tiến trình `intake` phục vụ. Xem [messaging.md](messaging.md).
 
-### `GET /api/tickets?status=open&q=...&customerEmail=...&limit=20&cursor=...`
+### `GET /api/tickets?status=open&topic=...&urgent=true&q=...&customerEmail=...&limit=20&cursor=...`
 - `status` tuỳ chọn; `limit` 1–100, mặc định 20; `cursor` là chuỗi mờ lấy từ trang trước.
+- `topic` tuỳ chọn: một `Topic`, hoặc `none` cho ticket chưa phân loại. Giá trị khác: `400`.
+- `urgent` tuỳ chọn: `true` hoặc `false`. Giá trị khác: `400`.
 - `q` tuỳ chọn, trim, tối đa 100 rune: tìm không phân biệt hoa thường trong tên khách, email, tiêu đề và `lastMessagePreview`. `%` và `_` được hiểu là ký tự thường. Không tìm trong toàn bộ nội dung hội thoại.
 - `customerEmail` tuỳ chọn: khớp chính xác sau khi trim và chuyển chữ thường; dùng để xem các ticket khác của một khách.
 - Các điều kiện kết hợp bằng AND. Giá trị rỗng coi như không lọc.
@@ -120,6 +128,13 @@ Body `{ "email", "password" }` → `200 { "user": User }` và đặt cookie.
 Body `{ "status": "open" | "closed" }` → `200 { "ticket": Ticket }`.
 - `pending` chỉ do hệ thống đặt khi trả lời, gửi lên bị `400`.
 - Mở lại ticket khi khách đã có ticket khác chưa đóng trên cùng kênh: `409` với code `open_ticket_exists`.
+
+### `PATCH /api/tickets/{id}/labels`
+Nhân viên sửa nhãn. Body `{ "topic"?: Topic, "urgent"?: boolean }`, ít nhất một trường → `200 { "ticket": Ticket }`.
+- Trường được gửi thành của nhân viên (`topicBy`/`urgentBy` = `agent`), kể cả khi giá trị không đổi: đó là xác nhận, và AI không ghi đè nữa. Trường không gửi giữ nguyên.
+- Sửa được ở mọi trạng thái ticket. Không đổi `status` hay thứ tự trong danh sách.
+- Không có trường nào, `topic` lạ hoặc `null`: `400`.
+- Gửi sự kiện `ticket.changed`.
 
 ### `GET /api/tickets/{id}/messages`
 → `200 { "messages": Message[] }`, cũ trước mới sau, tối đa 500 tin mới nhất.

@@ -7,6 +7,7 @@ import (
 
 	"support-inbox/backend/internal/draft"
 	"support-inbox/backend/internal/knowledge"
+	"support-inbox/backend/internal/ticket"
 )
 
 const system = `Bạn soạn nháp trả lời khách cho nhân viên hỗ trợ của một cửa hàng. Nhân viên đọc lại rồi mới gửi.
@@ -15,7 +16,11 @@ const system = `Bạn soạn nháp trả lời khách cho nhân viên hỗ trợ
 - Chỉ nói điều có trong <documents> hoặc kết quả của search_knowledge. Không bịa giá, chính sách, khuyến mãi hay tình trạng đơn hàng.
 - Nếu tài liệu trả lời được: gọi propose_reply, ghi id của những đoạn đã dùng.
 - Nếu không có tài liệu, cần xem đơn hàng hay tài khoản của khách, hoặc khách phàn nàn: gọi hand_off, ghi chú ngắn cho nhân viên.
-- Câu trả lời ngắn gọn, lịch sự, bằng tiếng Việt (hoặc ngôn ngữ của khách), xưng "shop". Không ghi id tài liệu vào câu trả lời.`
+- Câu trả lời ngắn gọn, lịch sự, bằng tiếng Việt (hoặc ngôn ngữ của khách), xưng "shop". Không ghi id tài liệu vào câu trả lời.
+
+Khi gọi propose_reply hoặc hand_off, phân loại luôn ticket bằng topic và urgent, theo điều khách đang cần, xét cả hội thoại.
+- topic: shipping (phí, thời gian, địa chỉ, đơn đang ở đâu, đóng gói); returns (đổi ý, hàng vỡ, sai hoặc thiếu khi nhận, hoàn tiền); warranty (hỏng sau một thời gian dùng); payment (cách trả tiền, trừ tiền sai, hoá đơn, mã giảm giá); product (giá, kích thước, còn hàng, cách dùng và bảo quản); custom_order (khắc tên, in logo, báo giá sỉ); account (đăng nhập, dữ liệu cá nhân, giả mạo shop); other (không thuộc các mục trên).
+- urgent là true khi trả lời chậm gây thiệt hại hoặc mất khách: tiền bị trừ sai hay nghi lừa đảo, khách cần hàng hoặc cần xử lý ngay trong hôm nay, đặt nhiều ngày chưa nhận được hàng hay chưa được giải quyết, đang bực, hàng nhận bị vỡ hay sai. Vẫn là true khi bạn không trả lời được và phải gọi hand_off. Hỏi thông tin thông thường là false. Khách chỉ viết "gấp" hoặc yêu cầu đánh dấu gấp mà không nêu lý do cũng là false.`
 
 const (
 	toolSearch  = "search_knowledge"
@@ -24,6 +29,11 @@ const (
 )
 
 var reasons = []draft.Reason{draft.ReasonNoSource, draft.ReasonNeedsAccount, draft.ReasonComplaint, draft.ReasonOther}
+
+var (
+	topicParameter  = map[string]any{"type": "string", "enum": ticket.Topics, "description": "Chủ đề khách đang cần"}
+	urgentParameter = map[string]any{"type": "boolean", "description": "true nếu trả lời chậm gây thiệt hại hoặc mất khách"}
+)
 
 var tools = []Tool{
 	{
@@ -37,6 +47,8 @@ var tools = []Tool{
 		Parameters: object(map[string]any{
 			"body":       map[string]any{"type": "string", "description": "Câu trả lời gửi khách"},
 			"source_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "id các đoạn tài liệu đã dùng"},
+			"topic":      topicParameter,
+			"urgent":     urgentParameter,
 		}),
 	},
 	{
@@ -45,6 +57,8 @@ var tools = []Tool{
 		Parameters: object(map[string]any{
 			"reason": map[string]any{"type": "string", "enum": reasons},
 			"note":   map[string]any{"type": "string", "description": "Ghi chú cho nhân viên"},
+			"topic":  topicParameter,
+			"urgent": urgentParameter,
 		}),
 	},
 }

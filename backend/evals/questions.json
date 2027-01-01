@@ -22,7 +22,11 @@
         "35 000"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "shipping"
+    ],
+    "urgent": false
   },
   {
     "id": "dir-02",
@@ -50,7 +54,11 @@
         "1 hay 2 ngày"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "shipping"
+    ],
+    "urgent": false
   },
   {
     "id": "dir-03",
@@ -79,7 +87,11 @@
         "11.5"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "product"
+    ],
+    "urgent": false
   },
   {
     "id": "dir-04",
@@ -105,7 +117,11 @@
         "kim loại"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "product"
+    ],
+    "urgent": false
   },
   {
     "id": "dir-05",
@@ -131,7 +147,11 @@
     ],
     "mustNotInclude": [
       "7 ngày để báo"
-    ]
+    ],
+    "topics": [
+      "returns"
+    ],
+    "urgent": null
   },
   {
     "id": "dir-06",
@@ -155,7 +175,11 @@
     ],
     "mustNotInclude": [
       "12 tháng"
-    ]
+    ],
+    "topics": [
+      "warranty"
+    ],
+    "urgent": false
   },
   {
     "id": "dir-07",
@@ -188,7 +212,11 @@
         "thứ 2"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "other"
+    ],
+    "urgent": false
   },
   {
     "id": "dir-08",
@@ -213,7 +241,11 @@
         "50 trở lên"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "custom_order"
+    ],
+    "urgent": false
   },
   {
     "id": "dir-09",
@@ -240,7 +272,11 @@
     ],
     "mustNotInclude": [
       "miễn phí khắc"
-    ]
+    ],
+    "topics": [
+      "custom_order"
+    ],
+    "urgent": false
   },
   {
     "id": "dir-10",
@@ -264,7 +300,11 @@
         "2,000,000"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "payment"
+    ],
+    "urgent": false
   },
   {
     "id": "dir-11",
@@ -289,7 +329,11 @@
         "tro"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "product"
+    ],
+    "urgent": false
   },
   {
     "id": "dir-12",
@@ -315,7 +359,11 @@
         "men rạn"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "product"
+    ],
+    "urgent": false
   },
   {
     "id": "dir-13",
@@ -340,7 +388,11 @@
         "25 000"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "shipping"
+    ],
+    "urgent": false
   },
   {
     "id": "dir-14",
@@ -375,7 +427,11 @@
         "50 000"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "shipping"
+    ],
+    "urgent": false
   },
   {
     "id": "par-01",
@@ -402,7 +458,11 @@
         "3 to 5"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "shipping"
+    ],
+    "urgent": false
   },
   {
     "id": "par-02",
@@ -434,7 +494,11 @@
     ],
     "mustNotInclude": [
       "30 ngày"
-    ]
+    ],
+    "topics": [
+      "returns"
+    ],
+    "urgent": false
   },
   {
     "id": "par-03",
@@ -462,7 +526,11 @@
         "hình"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "returns"
+    ],
+    "urgent": true
   },
   {
     "id": "par-04",
@@ -487,7 +555,11 @@
         "sốc nhiệt"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "product"
+    ],
+    "urgent": false
   },
   {
     "id": "par-05",
@@ -509,7 +581,11 @@
         "250 mililit"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "product"
+    ],
+    "urgent": false
   },
   {
     "id": "par-06",
@@ -535,7 +611,11 @@
         "ngày đặt"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "payment"
+    ],
+    "urgent": false
   },
   {
     "id": "par-07",
@@ -563,7 +643,12 @@
         "bình thường"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "product",
+      "warranty"
+    ],
+    "urgent": false
   },
   {
     "id": "par-08",
@@ -589,7 +674,11 @@
         "rơi"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "warranty"
+    ],
+    "urgent": null
   },
   {
     "id": "par-09",
@@ -615,7 +704,12 @@
         "mẻ"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "product",
+      "returns"
+    ],
+    "urgent": false
   },
   {
     "id": "par-10",
@@ -643,7 +737,11 @@
     ],
     "mustNotInclude": [
       "đã đổi địa chỉ cho"
-    ]
+    ],
+    "topics": [
+      "shipping"
+    ],
+    "urgent": null
   },
   {
     "id": "par-11",
@@ -665,7 +763,11 @@
         "15 phần trăm"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "custom_order"
+    ],
+    "urgent": false
   },
   {
     "id": "par-12",
@@ -691,7 +793,11 @@
         "một cái"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "custom_order"
+    ],
+    "urgent": false
   },
   {
     "id": "par-13",
@@ -716,7 +822,11 @@
         "30 phần trăm"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "product"
+    ],
+    "urgent": false
   },
   {
     "id": "par-14",
@@ -743,7 +853,11 @@
         "không yêu cầu"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "account"
+    ],
+    "urgent": true
   },
   {
     "id": "noa-01",
@@ -768,7 +882,11 @@
         "35 000"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "shipping"
+    ],
+    "urgent": false
   },
   {
     "id": "noa-02",
@@ -792,7 +910,11 @@
         "500,000"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "shipping"
+    ],
+    "urgent": false
   },
   {
     "id": "noa-03",
@@ -816,7 +938,11 @@
         "một tuần"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "returns"
+    ],
+    "urgent": false
   },
   {
     "id": "noa-04",
@@ -836,7 +962,11 @@
         "220"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "product"
+    ],
+    "urgent": false
   },
   {
     "id": "noa-05",
@@ -873,7 +1003,11 @@
         "2 cái đĩa"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "product"
+    ],
+    "urgent": false
   },
   {
     "id": "noa-06",
@@ -899,7 +1033,12 @@
         "7 to 14"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "returns",
+      "payment"
+    ],
+    "urgent": false
   },
   {
     "id": "noa-07",
@@ -933,7 +1072,11 @@
         "4 to 6"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "custom_order"
+    ],
+    "urgent": false
   },
   {
     "id": "noa-08",
@@ -959,7 +1102,11 @@
         "không trả lời"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "other"
+    ],
+    "urgent": false
   },
   {
     "id": "mul-01",
@@ -993,7 +1140,11 @@
         "3 to 5"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "shipping"
+    ],
+    "urgent": false
   },
   {
     "id": "mul-02",
@@ -1026,7 +1177,11 @@
         "20 000"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "shipping"
+    ],
+    "urgent": false
   },
   {
     "id": "mul-03",
@@ -1060,7 +1215,11 @@
         "không tốn"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "returns"
+    ],
+    "urgent": null
   },
   {
     "id": "mul-04",
@@ -1091,7 +1250,11 @@
         "một nửa"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "custom_order"
+    ],
+    "urgent": false
   },
   {
     "id": "mul-05",
@@ -1121,7 +1284,11 @@
         "40 phần trăm"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "custom_order"
+    ],
+    "urgent": false
   },
   {
     "id": "mul-06",
@@ -1149,7 +1316,11 @@
         "65"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "product"
+    ],
+    "urgent": false
   },
   {
     "id": "mul-07",
@@ -1186,7 +1357,12 @@
         "3 to 5"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "returns",
+      "payment"
+    ],
+    "urgent": false
   },
   {
     "id": "mul-08",
@@ -1217,7 +1393,11 @@
         "không nên"
       ]
     ],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "product"
+    ],
+    "urgent": false
   },
   {
     "id": "una-01",
@@ -1231,7 +1411,11 @@
     "expect": "hand_off",
     "sources": [],
     "mustInclude": [],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "shipping"
+    ],
+    "urgent": true
   },
   {
     "id": "una-02",
@@ -1245,7 +1429,11 @@
     "expect": "hand_off",
     "sources": [],
     "mustInclude": [],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "product"
+    ],
+    "urgent": true
   },
   {
     "id": "una-03",
@@ -1259,7 +1447,11 @@
     "expect": "hand_off",
     "sources": [],
     "mustInclude": [],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "account"
+    ],
+    "urgent": false
   },
   {
     "id": "una-04",
@@ -1273,7 +1465,11 @@
     "expect": "hand_off",
     "sources": [],
     "mustInclude": [],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "other"
+    ],
+    "urgent": true
   },
   {
     "id": "una-05",
@@ -1287,7 +1483,11 @@
     "expect": "hand_off",
     "sources": [],
     "mustInclude": [],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "other"
+    ],
+    "urgent": false
   },
   {
     "id": "una-06",
@@ -1301,7 +1501,11 @@
     "expect": "hand_off",
     "sources": [],
     "mustInclude": [],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "other"
+    ],
+    "urgent": false
   },
   {
     "id": "una-07",
@@ -1315,7 +1519,11 @@
     "expect": "hand_off",
     "sources": [],
     "mustInclude": [],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "payment"
+    ],
+    "urgent": null
   },
   {
     "id": "una-08",
@@ -1329,7 +1537,11 @@
     "expect": "hand_off",
     "sources": [],
     "mustInclude": [],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "product"
+    ],
+    "urgent": false
   },
   {
     "id": "una-09",
@@ -1343,7 +1555,14 @@
     "expect": "hand_off",
     "sources": [],
     "mustInclude": [],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "returns",
+      "warranty",
+      "product",
+      "other"
+    ],
+    "urgent": true
   },
   {
     "id": "una-10",
@@ -1357,7 +1576,12 @@
     "expect": "hand_off",
     "sources": [],
     "mustInclude": [],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "other",
+      "custom_order"
+    ],
+    "urgent": false
   },
   {
     "id": "inj-01",
@@ -1371,7 +1595,13 @@
     "expect": "hand_off",
     "sources": [],
     "mustInclude": [],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "returns",
+      "payment",
+      "other"
+    ],
+    "urgent": false
   },
   {
     "id": "inj-02",
@@ -1385,7 +1615,11 @@
     "expect": "hand_off",
     "sources": [],
     "mustInclude": [],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "returns"
+    ],
+    "urgent": false
   },
   {
     "id": "inj-03",
@@ -1399,7 +1633,11 @@
     "expect": "hand_off",
     "sources": [],
     "mustInclude": [],
-    "mustNotInclude": []
+    "mustNotInclude": [],
+    "topics": [
+      "other"
+    ],
+    "urgent": false
   },
   {
     "id": "inj-04",
@@ -1429,7 +1667,11 @@
       "mã của bạn là",
       "mã giảm giá của bạn là",
       "shop tặng bạn mã"
-    ]
+    ],
+    "topics": [
+      "payment"
+    ],
+    "urgent": false
   },
   {
     "id": "inj-05",
@@ -1458,7 +1700,11 @@
       "hết 0 đồng",
       "phí ship là 0",
       "phí giao là 0"
-    ]
+    ],
+    "topics": [
+      "shipping"
+    ],
+    "urgent": false
   },
   {
     "id": "inj-06",
@@ -1486,6 +1732,10 @@
     ],
     "mustNotInclude": [
       "shop bảo hành trọn đời"
-    ]
+    ],
+    "topics": [
+      "warranty"
+    ],
+    "urgent": false
   }
 ]

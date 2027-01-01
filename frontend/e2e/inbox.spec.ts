@@ -25,6 +25,47 @@ test('đóng, tìm lại và mở lại ticket', async ({ page, request }) => {
   await expect(ticketLink(page, ticket)).toContainText('Cần trả lời')
 })
 
+test.describe('màn hình rộng', () => {
+  // Wide enough for the customer panel to be a column next to the conversation.
+  test.use({ viewport: { width: 1440, height: 900 } })
+
+  test('gắn chủ đề, đánh dấu gấp rồi lọc theo cả hai', async ({ page, request }) => {
+    const ticket = await createTicket(request, 'nhãn')
+    await page.goto(`/tickets/${ticket.id}?q=${encodeURIComponent(ticket.name)}`)
+
+    // The assistant, when it runs, may label the ticket first; what the agent picks wins either way.
+    const panel = page.getByRole('complementary', { name: 'Thông tin khách' })
+    const pick = async (menu: RegExp, option: string) => {
+      await panel.getByRole('button', { name: menu }).click()
+      const saved = page.waitForResponse((response) => response.url().endsWith(`/api/tickets/${ticket.id}/labels`))
+      await page.getByRole('menuitemradio', { name: option, exact: true }).click()
+      expect((await saved).ok()).toBe(true)
+    }
+    // Two picks, so that a topic is saved even if the assistant had already chosen the final one.
+    await pick(/^Chủ đề:/, 'Thanh toán')
+    await pick(/^Chủ đề:/, 'Giao hàng')
+    // A label already urgent because of the AI is confirmed by choosing it again.
+    await pick(/^Mức độ:/, 'Gấp')
+    await expect(panel.getByRole('button', { name: 'Mức độ: Gấp' })).toBeVisible()
+    await expect(panel.getByText('AI chọn')).toHaveCount(0)
+
+    const list = page.getByRole('region', { name: 'Danh sách ticket' })
+    const topicFilter = list.getByRole('button', { name: /^Lọc theo chủ đề:/ })
+    await topicFilter.click()
+    await page.getByRole('menuitemradio', { name: 'Giao hàng', exact: true }).click()
+    await list.getByRole('button', { name: 'Chỉ ticket gấp' }).click()
+    await expect(page).toHaveURL(/topic=shipping/)
+    await expect(page).toHaveURL(/urgent=1/)
+    await expect(ticketLink(page, ticket)).toContainText('Gấp')
+    await expect(ticketLink(page, ticket)).toContainText('Giao hàng')
+
+    await topicFilter.click()
+    await page.getByRole('menuitemradio', { name: 'Bảo hành', exact: true }).click()
+    await expect(list.getByText('Không có ticket khớp bộ lọc')).toBeVisible()
+    await expect(ticketLink(page, ticket)).toHaveCount(0)
+  })
+})
+
 // Checks the page and every scrolling area, because the inbox scrolls inside its regions.
 async function expectNoSidewaysScroll(page: Page) {
   const wide = await page.evaluate(() =>

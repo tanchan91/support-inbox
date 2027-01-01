@@ -14,6 +14,7 @@ import (
 	"text/tabwriter"
 
 	"support-inbox/backend/internal/knowledge"
+	"support-inbox/backend/internal/ticket"
 )
 
 type Message struct {
@@ -30,6 +31,8 @@ type Question struct {
 	Sources        []string   `json:"sources"` // chunks that hold the answer
 	MustInclude    [][]string `json:"mustInclude"`
 	MustNotInclude []string   `json:"mustNotInclude"`
+	Topics         []string   `json:"topics"` // the acceptable ones
+	Urgent         *bool      `json:"urgent"` // null: arguable, not graded
 }
 
 func LoadQuestions(path string) ([]Question, error) {
@@ -50,6 +53,11 @@ func LoadQuestions(path string) ([]Question, error) {
 			return nil, fmt.Errorf("%s: question %d needs a unique id and messages", path, i+1)
 		}
 		seen[q.ID] = true
+		for _, topic := range q.Topics {
+			if !slices.Contains(ticket.Topics, ticket.Topic(topic)) {
+				return nil, fmt.Errorf("%s: question %s has unknown topic %q", path, q.ID, topic)
+			}
+		}
 	}
 	return questions, nil
 }

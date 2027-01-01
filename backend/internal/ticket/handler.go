@@ -1,9 +1,11 @@
 package ticket
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -47,6 +49,22 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	filter := Filter{Status: status, Query: search, CustomerEmail: strings.ToLower(email)}
+
+	filter.Topic = Topic(q.Get("topic"))
+	if filter.Topic != "" && filter.Topic != TopicNone && !slices.Contains(Topics, filter.Topic) {
+		httpx.WriteError(w, r, httpx.Invalid("Tham số không hợp lệ", map[string]string{"topic": "phải là một chủ đề hoặc none"}))
+		return
+	}
+	switch q.Get("urgent") {
+	case "":
+	case "true":
+		filter.Urgent = new(true)
+	case "false":
+		filter.Urgent = new(false)
+	default:
+		httpx.WriteError(w, r, httpx.Invalid("Tham số không hợp lệ", map[string]string{"urgent": "phải là true hoặc false"}))
+		return
+	}
 
 	limit := 20
 	if v := q.Get("limit"); v != "" {
@@ -138,6 +156,52 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]Ticket{"ticket": t})
 }
 
+// UpdateLabels serves PATCH /api/tickets/{id}/labels.
+func (h *Handler) UpdateLabels(w http.ResponseWriter, r *http.Request) {
+	id, err := PathID(r)
+	if err != nil {
+		httpx.WriteError(w, r, HTTPError(err))
+		return
+	}
+	// Raw values, because decoding into pointers cannot tell null from a missing field.
+	var req struct {
+		Topic  json.RawMessage `json:"topic"`
+		Urgent json.RawMessage `json:"urgent"`
+	}
+	if err := httpx.Decode(w, r, &req); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	topic, err := label[Topic]("topic", req.Topic)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	urgent, err := label[bool]("urgent", req.Urgent)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	t, err := h.service.SetLabels(r.Context(), id, topic, urgent)
+	if err != nil {
+		httpx.WriteError(w, r, HTTPError(err))
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]Ticket{"ticket": t})
+}
+
+// label reads one optional field of a label update: nil when it was not sent.
+func label[T any](name string, raw json.RawMessage) (*T, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	var v *T
+	if err := json.Unmarshal(raw, &v); err != nil || v == nil {
+		return nil, httpx.Invalid("Nhãn không hợp lệ", map[string]string{name: "giá trị không hợp lệ"})
+	}
+	return v, nil
+}
+
 // PathID reads {id} from the path. A non-numeric id is treated as a ticket that does not
 // exist.
 func PathID(r *http.Request) (int64, error) {
@@ -162,6 +226,10 @@ func HTTPError(err error) error {
 		return httpx.Invalid("Trạng thái không hợp lệ", map[string]string{"status": "phải là open hoặc closed"})
 	case errors.Is(err, ErrInvalidCursor):
 		return httpx.Invalid("Tham số không hợp lệ", map[string]string{"cursor": "không hợp lệ"})
+	case errors.Is(err, ErrInvalidTopic):
+		return httpx.Invalid("Nhãn không hợp lệ", map[string]string{"topic": "không có chủ đề này"})
+	case errors.Is(err, ErrNoLabels):
+		return httpx.Invalid("Cần gửi topic hoặc urgent", nil)
 	default:
 		return err
 	}

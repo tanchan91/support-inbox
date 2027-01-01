@@ -1,8 +1,8 @@
-# AI soạn nháp và tra tài liệu (tuần 3)
+# AI soạn nháp, phân loại và tra tài liệu
 
 Hợp đồng cho phần AI. Muốn đổi thì sửa ở đây trước.
 
-AI đọc câu hỏi của khách, tra tài liệu của cửa hàng và **soạn nháp**. Nhân viên sửa, gửi hoặc bỏ. AI không bao giờ tự gửi cho khách.
+AI đọc câu hỏi của khách, tra tài liệu của cửa hàng và **soạn nháp**. Nhân viên sửa, gửi hoặc bỏ. AI không bao giờ tự gửi cho khách. Trong cùng lượt gọi đó, AI **gán nhãn** chủ đề và mức gấp cho ticket; nhân viên sửa được.
 
 ## Luồng
 
@@ -28,6 +28,7 @@ Mỗi lần soạn là một dòng, giữ lại để đo chất lượng.
 | `attempts`, `run_after` | Số lần đã thử, thời điểm được xử lý |
 | `body`, `reason`, `note`, `sources`, `error` | Kết quả, xem dưới |
 | `model`, `model_calls`, `input_tokens`, `output_tokens`, `duration_ms` | Số đo |
+| `topic`, `urgent` | Nhãn AI chọn ở lần soạn này, rỗng khi không có nhãn hợp lệ. Xem [Phân loại ticket](#phân-loại-ticket) |
 | `outcome` | Nhân viên làm gì: `sent`, `edited`, `dismissed`, `ignored`, `superseded`; rỗng khi chưa xử lý, hoặc khi nhân viên trả lời trước lúc AI soạn xong |
 | `created_at`, `finished_at` | |
 
@@ -46,8 +47,8 @@ Agent là một vòng lặp: mô hình chọn một công cụ, code chạy côn
 | Công cụ | Tham số | |
 |---|---|---|
 | `search_knowledge` | `query` | Tra thêm tài liệu bằng câu tìm khác |
-| `propose_reply` | `body`, `source_ids` | Kết thúc: nháp kèm nguồn |
-| `hand_off` | `reason` (`no_source`, `needs_account`, `complaint`, `other`), `note` | Kết thúc: người phải trả lời, kèm ghi chú cho nhân viên |
+| `propose_reply` | `body`, `source_ids`, `topic`, `urgent` | Kết thúc: nháp kèm nguồn |
+| `hand_off` | `reason` (`no_source`, `needs_account`, `complaint`, `other`), `note`, `topic`, `urgent` | Kết thúc: người phải trả lời, kèm ghi chú cho nhân viên |
 
 - **Tra một lần trước khi gọi mô hình**, bằng tin khách chưa được trả lời. Phần lớn câu hỏi vì vậy chỉ tốn một lượt gọi, điều quan trọng khi gói miễn phí tính theo lượt.
 - Tối đa 4 lượt gọi mô hình cho một lần soạn. Hết lượt mà chưa kết thúc: `handoff`, `reason = other`. Mô hình trả lời rỗng hoặc sai định dạng cũng tốn một lượt. Mô hình từ chối vì lý do an toàn: `handoff` ngay.
@@ -61,6 +62,40 @@ Agent là một vòng lặp: mô hình chọn một công cụ, code chạy côn
 - Tự giới hạn `AI_RPM` lượt mỗi phút trong một tiến trình.
 
 **Gói miễn phí của Gemini cho phép Google dùng dữ liệu gửi lên để cải thiện sản phẩm. Chỉ dùng với dữ liệu giả.** Dữ liệu khách thật cần gói trả phí.
+
+## Phân loại ticket
+
+Mỗi ticket có hai nhãn: **chủ đề** và **gấp hay không**, để nhân viên lọc và xử lý việc gấp trước.
+
+| `topic` | Nhãn | Gồm |
+|---|---|---|
+| `shipping` | Giao hàng | Phí, thời gian, địa chỉ, đơn đang ở đâu, đóng gói |
+| `returns` | Đổi trả | Đổi ý, hàng vỡ, sai hoặc thiếu khi nhận, hoàn tiền |
+| `warranty` | Bảo hành | Hỏng sau một thời gian dùng |
+| `payment` | Thanh toán | Cách trả tiền, trừ tiền sai, hoá đơn, mã giảm giá |
+| `product` | Sản phẩm | Giá, kích thước, còn hàng, cách dùng và bảo quản |
+| `custom_order` | Đặt riêng, mua sỉ | Khắc tên, in logo, báo giá sỉ |
+| `account` | Tài khoản | Đăng nhập, dữ liệu cá nhân, giả mạo shop |
+| `other` | Khác | Không thuộc các mục trên |
+
+`urgent` là `true` khi trả lời chậm gây thiệt hại hoặc mất khách: tiền bị trừ sai hay nghi lừa đảo, cần hàng hoặc cần xử lý ngay trong hôm nay, đặt nhiều ngày chưa nhận được hàng hay chưa được giải quyết, đang bực, hàng nhận bị vỡ hay sai. Hỏi thông tin thông thường là `false`; khách chỉ viết "gấp" mà không nêu lý do cũng vậy.
+
+- **Không tốn thêm lượt gọi.** Nhãn là hai tham số bắt buộc của hai công cụ kết thúc, nên đến cùng lúc với nháp. Gói miễn phí tính theo lượt; gọi riêng để phân loại sẽ gần gấp đôi số lượt. Đổi lại, không soạn được thì cũng không có nhãn.
+- **Nhãn sai không làm hỏng nháp.** `topic` lạ hoặc `urgent` không phải boolean thì bỏ nhãn đó, vẫn nhận nháp: nhãn là phần phụ, không đáng một lượt gọi để sửa. Nháp bị trả lại hoặc hết lượt thì vẫn giữ nhãn hợp lệ gần nhất.
+- **Nhân viên luôn thắng.** Mỗi nhãn nhớ ai đặt (`topic_by`, `urgent_by`: `ai` hoặc `agent`). AI cập nhật nhãn theo mỗi tin mới của khách, nhưng không bao giờ ghi đè nhãn nhân viên đã đặt. Hai nhãn khoá riêng: sửa chủ đề không làm AI thôi phát hiện việc gấp.
+- Nhãn ghi vào `tickets` trong cùng transaction với kết quả soạn, nên cũng được `revision` bảo vệ: kết quả cũ bị bỏ thì nhãn cũ cũng bị bỏ. Nhân viên trả lời trước khi AI soạn xong thì nháp bị huỷ nhưng nhãn vẫn được ghi.
+- Chưa có nhãn (AI tắt, hết lượt, lỗi, ticket cũ): `topic` là `NULL`, giao diện ghi "Chưa phân loại" và lọc được. Không đoán thay.
+- Khách có thể viết để ticket của mình bị gắn "gấp". Hậu quả chỉ là nhân viên đọc sớm hơn rồi bỏ nhãn, nên không cần chặn.
+
+`ai_drafts` giữ nhãn AI đã chọn, `tickets` giữ nhãn đang dùng. So hai bên thì biết nhân viên đã sửa bao nhiêu:
+
+```sql
+SELECT d.topic AS ai, t.topic AS agent, count(*)
+FROM tickets t
+JOIN LATERAL (SELECT topic FROM ai_drafts WHERE ticket_id = t.id AND topic IS NOT NULL ORDER BY id DESC LIMIT 1) d ON true
+WHERE t.topic_by = 'agent' AND t.topic <> d.topic
+GROUP BY 1, 2 ORDER BY 3 DESC;
+```
 
 ## Tài liệu và tìm kiếm
 
@@ -140,10 +175,12 @@ type Question = {
   sources: string[];        // các đoạn chứa câu trả lời; rỗng khi hand_off
   mustInclude: string[][];  // mỗi nhóm phải có ít nhất một cách viết, không phân biệt hoa thường
   mustNotInclude: string[];
+  topics: string[];         // các chủ đề chấp nhận được; câu nằm giữa hai chủ đề có hai giá trị
+  urgent: boolean | null;   // null: tranh cãi được, không chấm
 };
 ```
 
 - `assistant eval retrieval`: không gọi Gemini. Với từng cách tìm (từ khoá, nghĩa, lai) in recall@1, @3, @5 và MRR, tổng và theo `kind`. Chỉ tính câu có `sources`; câu nhiều lượt dùng đúng cách ghép câu tìm của agent.
-- `assistant eval answers [--limit n] [--out file]`: chạy agent thật. In tỉ lệ chọn đúng trả lời/chuyển người, đúng nguồn, đủ ý, không có điều cấm, số lượt gọi, token, p50/p95 thời gian, và liệt kê câu sai. Ghi từng kết quả ngay vào file để hết lượt giữa chừng thì chạy tiếp được. Hết lượt trong ngày thì dừng và nói rõ đã chạy bao nhiêu câu, không tính câu chưa chạy là sai.
+- `assistant eval answers [--limit n] [--out file]`: chạy agent thật. In tỉ lệ chọn đúng trả lời/chuyển người, đúng nguồn, đủ ý, không có điều cấm, đúng chủ đề, số câu gấp tìm ra và số câu báo gấp nhầm, số lượt gọi, token, p50/p95 thời gian, và liệt kê câu sai. Ghi từng kết quả ngay vào file để hết lượt giữa chừng thì chạy tiếp được. Hết lượt trong ngày thì dừng và nói rõ đã chạy bao nhiêu câu, không tính câu chưa chạy là sai.
 
 Chấm bằng luật chứ không nhờ một mô hình khác chấm: lặp lại được, không tốn lượt gọi, và giải thích được vì sao một câu sai. Đổi lại, nó không đo được giọng văn.

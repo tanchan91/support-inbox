@@ -16,6 +16,7 @@ import { MessageList } from './MessageList'
 import { useMessages, useSetStatus, useTicket } from './queries'
 import { ReplyBox } from './ReplyBox'
 import { StatusBadge } from './StatusBadge'
+import { UrgentBadge } from './UrgentBadge'
 import { waitingLabel } from './waiting'
 
 export function ConversationPage() {
@@ -67,28 +68,39 @@ function NotFound() {
   )
 }
 
-// Line below the title: status, customer, channel and how long the customer has been waiting.
+// Line below the title: status, urgency, customer, channel and how long the customer has been waiting.
 function TicketMeta({ ticket }: { ticket: Ticket }) {
   const messages = useMessages(ticket.id).data
   const now = useNow()
   const waiting = ticket.status === 'open' ? waitingLabel(messages, now) : null
   const dot = <span aria-hidden="true">·</span>
+  // Urgent and waiting together take much of the line. The status goes first, because "waiting" already
+  // says it; on a phone the channel and then the name give way too.
+  const crowded = ticket.urgent && waiting !== null
 
   return (
     <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
       {/* On a narrow header that already shows "waiting", the status label is redundant, so it gives way to the customer name. */}
-      <span className={cn('flex items-center gap-1.5', waiting && '@max-md:sr-only')}>
+      <span className={cn('flex items-center gap-1.5', waiting && (crowded ? '@max-2xl:sr-only' : '@max-md:sr-only'))}>
         <StatusBadge status={ticket.status} />
         {dot}
       </span>
-      <span className="truncate">{ticket.customerName}</span>
-      {dot}
-      {/* On a narrow header the channel is only an icon; the text is still read by screen readers. */}
-      <ChannelLabel channel={ticket.channel} className="shrink-0" labelClassName="@max-xl:sr-only" />
+      {ticket.urgent && (
+        <>
+          <UrgentBadge ticket={ticket} />
+          <span className={cn(crowded && '@max-[22rem]:hidden')}>{dot}</span>
+        </>
+      )}
+      <span className={cn('truncate', crowded && '@max-[22rem]:sr-only')}>{ticket.customerName}</span>
+      <span className={cn('flex shrink-0 items-center gap-1.5', crowded && '@max-sm:sr-only')}>
+        {dot}
+        {/* On a narrow header the channel is only an icon; the text is still read by screen readers. */}
+        <ChannelLabel channel={ticket.channel} labelClassName="@max-xl:sr-only" />
+      </span>
       {waiting && (
         <>
           {dot}
-          <span className="shrink-0 font-medium text-waiting tabular-nums">{waiting}</span>
+          <span className={cn('font-medium text-waiting tabular-nums', crowded ? '@max-[22rem]:truncate' : 'shrink-0')}>{waiting}</span>
         </>
       )}
     </p>

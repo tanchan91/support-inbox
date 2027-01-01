@@ -10,13 +10,17 @@ export const DropdownMenu = Primitive.Root
 export const DropdownMenuTrigger = Primitive.Trigger
 export const DropdownMenuRadioGroup = Primitive.RadioGroup
 
-export function DropdownMenuContent(props: ComponentProps<typeof Primitive.Content>) {
+export function DropdownMenuContent({ className, ...props }: ComponentProps<typeof Primitive.Content>) {
   return (
     <Primitive.Portal>
       <Primitive.Content
         sideOffset={6}
         collisionPadding={8}
-        className="z-50 w-60 animate-rise rounded-lg border bg-background p-1 shadow-lg"
+        // A long menu on a short screen scrolls instead of leaving the screen.
+        className={cn(
+          'z-50 max-h-(--radix-dropdown-menu-content-available-height) w-60 animate-rise overflow-y-auto rounded-lg border bg-background p-1 shadow-lg',
+          className,
+        )}
         {...props}
       />
     </Primitive.Portal>

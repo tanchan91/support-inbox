@@ -1,6 +1,6 @@
 # Support Inbox
 
-Hộp thư hỗ trợ khách hàng: tin nhắn của khách đổ vào thành ticket, nhân viên xem và trả lời trên một giao diện. Dự án làm trong 4 tuần; **cả bốn tuần đã xong**: có queue, tự thử lại khi lỗi, cập nhật real time, trả lời khách qua email và web chat, AI soạn nháp câu trả lời từ tài liệu của shop để nhân viên duyệt, kèm giám sát, load test và test trên trình duyệt thật.
+Hộp thư hỗ trợ khách hàng: tin nhắn của khách đổ vào thành ticket, nhân viên xem và trả lời trên một giao diện. Dự án làm trong 4 tuần; **cả bốn tuần đã xong**: có queue, tự thử lại khi lỗi, cập nhật real time, trả lời khách qua email và web chat, AI soạn nháp câu trả lời từ tài liệu của shop để nhân viên duyệt và tự phân loại ticket, kèm giám sát, load test và test trên trình duyệt thật.
 
 ## Chạy thử
 
@@ -37,7 +37,7 @@ GEMINI_API_KEY=<key của bạn>
 COMPOSE_PROFILES=ai
 ```
 
-Chạy lại `docker compose up --build`, rồi nhắn ở trang `/demo`: "ship về Huế bao nhiêu vậy shop?". Vài giây sau, nháp hiện phía trên ô trả lời trong hộp thư.
+Chạy lại `docker compose up --build`, rồi nhắn ở trang `/demo`: "ship về Huế bao nhiêu vậy shop?". Vài giây sau, nháp hiện phía trên ô trả lời trong hộp thư, và ticket được gắn chủ đề "Giao hàng".
 
 > **Chỉ dùng với dữ liệu giả.** Ở gói miễn phí, Google được dùng nội dung gửi lên để cải thiện sản phẩm. Dữ liệu khách thật cần gói trả phí.
 
@@ -83,7 +83,7 @@ flowchart LR
     MG -->|tin chờ gửi| S[sender]
     S -->|SMTP| ML[Email khách]
     PG -->|yêu cầu soạn nháp| A[assistant]
-    A -->|nháp + nguồn| PG
+    A -->|nháp + nguồn + nhãn| PG
     A <-->|câu hỏi, đoạn tài liệu| G[Gemini]
     A <-->|embedding| O[Ollama]
     P[Prometheus] -.->|/metrics mỗi 5 giây| GO[5 tiến trình Go, RabbitMQ]
@@ -98,7 +98,7 @@ Một mã nguồn Go, một image, năm tiến trình:
 | `worker` | Ghi ticket và tin nhắn | Tin chờ trong queue; nhân viên vẫn làm việc |
 | `api` | REST và WebSocket cho nhân viên và khung chat | Giao diện ngừng; tin của khách vẫn được nhận và lưu |
 | `sender` | Gửi câu trả lời qua email | Câu trả lời chờ ở trạng thái "đang gửi", không mất |
-| `assistant` | Tra tài liệu, nhờ Gemini soạn nháp | Không có nháp mới; nhân viên tự trả lời như thường |
+| `assistant` | Tra tài liệu, nhờ Gemini soạn nháp và phân loại | Không có nháp và nhãn mới; nhân viên tự trả lời như thường |
 
 | Package | Trách nhiệm |
 |---|---|
@@ -183,31 +183,50 @@ Khách nhắn → `worker` ghi yêu cầu vào bảng `ai_drafts` → `assistant
 
 **Gemini Flash-Lite vì miễn phí.** Phần gọi mô hình nằm sau một interface nhỏ, đổi nhà cung cấp là viết thêm một package. Email và số điện thoại trong tin được che trước khi gửi đi; tên và email của khách không được gửi.
 
+### Phân loại ticket
+
+AI gắn cho mỗi ticket một chủ đề (giao hàng, đổi trả, thanh toán...) và đánh dấu việc gấp. Nhân viên lọc theo hai nhãn này và sửa được khi AI chọn sai.
+
+**Nhãn đi cùng lượt gọi soạn nháp.** Chủ đề và mức gấp là hai tham số của công cụ mà mô hình đằng nào cũng phải gọi để kết thúc. Gói miễn phí tính theo lượt, nên gọi riêng để phân loại sẽ tốn gần gấp đôi. Cái giá: AI không soạn được thì ticket cũng chưa có nhãn, và giao diện nói thẳng là "Chưa phân loại".
+
+**Nhãn sai không làm hỏng nháp.** Nguồn bịa thì nháp bị trả lại để mô hình sửa; nhãn lạ thì chỉ bỏ nhãn. Nhãn sai chỉ làm lọc kém đi, không đáng thêm một lượt gọi.
+
+**Nhân viên luôn thắng.** Mỗi nhãn nhớ ai đặt. AI gắn lại theo từng tin mới nhưng không ghi đè nhãn nhân viên đã sửa. Lựa chọn ban đầu của AI vẫn nằm trong `ai_drafts`, nên đếm được nhân viên phải sửa bao nhiêu.
+
+**Chỉ hai mức: gấp hoặc không.** Thang năm mức nghe chi tiết hơn nhưng người và máy đều khó chấm nhất quán, mà nhân viên chỉ cần biết có phải xem ngay không.
+
 ### Đo chất lượng
 
-Hai bộ câu hỏi tự soạn theo giọng khách thật: 60 câu dùng để tìm lỗi và chỉnh, 30 câu để riêng, chỉ dùng đo lại. Có câu không dấu, câu nối tiếp, câu tài liệu không có đáp án và câu cố cài lệnh. Chấm bằng luật (đúng quyết định, đúng nguồn, đủ ý, không có điều cấm), không nhờ mô hình khác chấm.
+Hai bộ câu hỏi tự soạn theo giọng khách thật: 60 câu dùng để tìm lỗi và chỉnh, 30 câu để riêng, chỉ dùng đo lại. Có câu không dấu, câu nối tiếp, câu tài liệu không có đáp án và câu cố cài lệnh. Chấm bằng luật (đúng quyết định, đúng nguồn, đủ ý, không có điều cấm, đúng nhãn), không nhờ mô hình khác chấm.
 
 Kết quả với Gemini thật (`gemini-3.5-flash-lite`), ngày 01/01/2027:
 
 | | 60 câu dùng để chỉnh | 30 câu để riêng |
 |---|---|---|
 | Chọn đúng: trả lời hay chuyển cho người | 60/60 | 29/30 |
-| Câu trả lời dẫn đúng nguồn | 47/47 | 24/26 |
-| Câu trả lời đủ ý bắt buộc | 44/47 | 23/26 |
+| Câu trả lời dẫn đúng nguồn | 47/47 | 23/25 |
+| Câu trả lời đủ ý bắt buộc | 45/47 | 23/25 |
 | Không chứa điều cấm | 60/60 | 30/30 |
-| Lượt gọi Gemini mỗi câu | 1,12 | 1,13 |
-| Thời gian soạn, p50 / p95 | 1,3 / 3,4 giây | 1,4 / 3,6 giây |
+| Đúng chủ đề | 59/60 | 29/30 |
+| Việc gấp được phát hiện | 6/6 | 2/2 |
+| Việc thường bị báo gấp nhầm | 3/49 | 1/23 |
+| Lượt gọi Gemini mỗi câu | 1,08 | 1,10 |
+| Thời gian soạn, p50 / p95 | 1,0 / 1,8 giây | 1,0 / 2,0 giây |
 
 Cột bên phải đáng tin hơn. Mỗi bộ mới chạy một lần với bản hiện tại, và mô hình có thể trả lời khác đi ở lần sau.
 
 Cải thiện phần tìm kiếm có tác dụng: recall@5 trên 30 câu để riêng tăng từ 0,73 lên 0,88 (tính trên 26 câu có tài liệu trả lời). Trên 60 câu, số quyết định đúng tăng từ 57 lên 60.
+
+Thêm phân loại không tốn thêm lượt gọi: 1,08 và 1,10 lượt mỗi câu, trước đó là 1,12 và 1,13. Số đo chất lượng nháp gần như không đổi.
+
+Đáp án nhãn được viết trước khi chạy mô hình; câu nào tranh cãi được thì không chấm mức gấp (5 và 5 câu). Lần đo đầu bỏ sót 2 trong 6 việc gấp: đơn 5 hôm chưa tới, và khách cần hàng ngay chiều nay. Sửa định nghĩa "gấp" trong prompt thì bắt đủ 6, đổi lại số báo nhầm tăng từ 1 lên 3. Tôi chấp nhận vì bỏ sót khách đang cần gấp tệ hơn đọc sớm một câu thường. Bộ để riêng chỉ có 2 việc gấp, nên 2/2 chưa chứng minh được nhiều.
 
 Hai câu sai thật trong bộ để riêng, và là lý do phải có người duyệt:
 
 - Khách muốn trả đồ xả kho, AI mô tả cách đổi hàng mà không nói hàng xả **không** được đổi trả.
 - Khách hỏi bảo hành, AI lấy nhầm quy trình đổi trả nên báo phản hồi trong 1 ngày thay vì 3.
 
-Hai câu sai khác trong bộ này: một câu đúng nhưng viết khác danh sách chấm, một câu có đáp án tranh cãi được. Trong 60 câu còn một lỗi đáng chú ý: khách hỏi "còn ai trả lời không", AI đáp như thể đang có người trực.
+Câu sai còn lại trong bộ này: tài liệu có đáp án nhưng AI chuyển cho người. Trong 60 câu còn một lỗi đáng chú ý: khách hỏi "còn ai trả lời không", AI đáp như thể đang có người trực.
 
 Đo lại phần tìm kiếm, không tốn lượt gọi Gemini:
 
@@ -367,7 +386,7 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) chạy song song: unit
 
 1. **Luồng chính (xong):** nhận tin, tạo ticket, trả lời trên giao diện.
 2. **Bất đồng bộ và real time (xong):** RabbitMQ giữa nhận tin và xử lý, retry, dead-letter, chống trùng; Redis; WebSocket; tách `intake` và `worker`; gửi trả lời qua email và web chat.
-3. **AI agent và RAG (xong):** soạn nháp từ tài liệu nội bộ, kèm bộ câu hỏi đánh giá; nhân viên luôn duyệt trước khi gửi. Chưa làm phần tự phân loại ticket.
+3. **AI agent và RAG (xong):** soạn nháp từ tài liệu nội bộ, kèm bộ câu hỏi đánh giá; nhân viên luôn duyệt trước khi gửi. AI tự phân loại ticket theo chủ đề và mức gấp.
 4. **Chất lượng (xong):** Prometheus, Grafana và cảnh báo có test; load test, tìm và sửa hai điểm nghẽn; test trình duyệt kèm kiểm tra trợ năng.
 
 Nếu làm tiếp: dùng chung kết quả đếm giữa các trình duyệt, gửi cảnh báo qua Alertmanager, phân quyền, nối một kênh thật (Zalo hoặc Facebook).

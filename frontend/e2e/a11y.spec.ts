@@ -29,6 +29,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
       const ticket = await createTicket(request, 'trợ năng')
       await page.goto(`/?box=all&q=${encodeURIComponent(ticket.name)}`)
       await expect(ticketLink(page, ticket)).toBeVisible()
+      // The labels are part of what is checked: the urgent badge and the topic, in the list and the conversation.
+      const labelled = await request.patch(`/api/tickets/${ticket.id}/labels`, {
+        data: { topic: 'shipping', urgent: true },
+      })
+      expect(labelled.ok()).toBe(true)
+      await expect(ticketLink(page, ticket)).toContainText('Gấp')
+      await expect(ticketLink(page, ticket)).toContainText('Giao hàng')
       await expectNoSeriousViolations(page)
 
       await ticketLink(page, ticket).click()

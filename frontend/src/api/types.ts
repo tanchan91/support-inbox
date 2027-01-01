@@ -3,6 +3,19 @@ export type User = { id: number; email: string; name: string }
 
 export type TicketStatus = 'open' | 'pending' | 'closed'
 
+export type Topic =
+  | 'shipping'
+  | 'returns'
+  | 'warranty'
+  | 'payment'
+  | 'product'
+  | 'custom_order'
+  | 'account'
+  | 'other'
+
+// Who set a label; the AI never overwrites one set by an agent.
+export type LabelAuthor = 'ai' | 'agent'
+
 export type Ticket = {
   id: number
   channel: string
@@ -13,7 +26,13 @@ export type Ticket = {
   lastMessagePreview: string
   lastMessageAt: string
   createdAt: string
+  topic: Topic | null
+  topicBy: LabelAuthor | null
+  urgent: boolean
+  urgentBy: LabelAuthor | null
 }
+
+export type LabelChange = { topic?: Topic; urgent?: boolean }
 
 export type Delivery = {
   status: 'pending' | 'sent' | 'failed' | 'unsupported'
@@ -52,4 +71,7 @@ export type TicketFilter = {
   status?: TicketStatus
   q?: string
   customerEmail?: string
+  // 'none' selects tickets that have no topic yet.
+  topic?: Topic | 'none'
+  urgent?: boolean
 }

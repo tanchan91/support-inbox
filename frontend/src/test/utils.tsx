@@ -20,6 +20,10 @@ export function makeTicket(overrides: Partial<Ticket> = {}): Ticket {
     lastMessagePreview: 'Tôi quên mật khẩu',
     lastMessageAt: '2027-01-01T08:00:00Z',
     createdAt: '2027-01-01T08:00:00Z',
+    topic: null,
+    topicBy: null,
+    urgent: false,
+    urgentBy: null,
     ...overrides,
   }
 }

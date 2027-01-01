@@ -1,6 +1,9 @@
 package ticket
 
-import "context"
+import (
+	"context"
+	"slices"
+)
 
 // Store is the part of Repo that the service needs.
 type Store interface {
@@ -8,6 +11,7 @@ type Store interface {
 	List(ctx context.Context, filter Filter, cursor *Cursor, limit int) ([]Ticket, error)
 	Counts(ctx context.Context) (map[Status]int, error)
 	SetStatus(ctx context.Context, id int64, status Status) (Ticket, error)
+	SetLabels(ctx context.Context, id int64, topic *Topic, urgent *bool) (Ticket, error)
 }
 
 // Notifier tells the open clients that a ticket has just changed.
@@ -56,6 +60,23 @@ func (s *Service) SetStatus(ctx context.Context, id int64, status Status) (Ticke
 		return Ticket{}, ErrInvalidStatus
 	}
 	t, err := s.store.SetStatus(ctx, id, status)
+	if err != nil {
+		return Ticket{}, err
+	}
+	s.notifier.TicketChanged(ctx, t.ID)
+	return t, nil
+}
+
+// SetLabels is an agent correcting or confirming labels, on a ticket of any status. A nil
+// label is left as it was.
+func (s *Service) SetLabels(ctx context.Context, id int64, topic *Topic, urgent *bool) (Ticket, error) {
+	if topic == nil && urgent == nil {
+		return Ticket{}, ErrNoLabels
+	}
+	if topic != nil && !slices.Contains(Topics, *topic) {
+		return Ticket{}, ErrInvalidTopic
+	}
+	t, err := s.store.SetLabels(ctx, id, topic, urgent)
 	if err != nil {
 		return Ticket{}, err
 	}

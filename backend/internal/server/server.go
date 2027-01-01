@@ -79,6 +79,7 @@ func New(d Deps) (http.Handler, error) {
 	mux.HandleFunc("GET /api/tickets/counts", user(ticketHandler.Counts))
 	mux.HandleFunc("GET /api/tickets/{id}", user(ticketHandler.Get))
 	mux.HandleFunc("PATCH /api/tickets/{id}", user(ticketHandler.Update))
+	mux.HandleFunc("PATCH /api/tickets/{id}/labels", user(ticketHandler.UpdateLabels))
 	mux.HandleFunc("GET /api/tickets/{id}/messages", user(inboxHandler.ListMessages))
 	mux.HandleFunc("POST /api/tickets/{id}/messages", user(inboxHandler.Reply))
 
