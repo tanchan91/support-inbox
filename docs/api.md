@@ -1,0 +1,115 @@
+# Hợp đồng API (tuần 1)
+
+Backend và frontend đều bám theo file này. Muốn đổi API thì sửa ở đây trước.
+
+## Quy ước chung
+
+- Tiền tố `/api`, JSON UTF-8, tên trường `camelCase`, thời gian RFC 3339 UTC.
+- Body tối đa 64 KiB. Trường lạ trong body bị từ chối (`invalid_request`).
+- Lỗi luôn có dạng:
+
+```json
+{ "error": { "code": "invalid_request", "message": "Mô tả cho người đọc", "fields": { "body": "không được để trống" } } }
+```
+
+`fields` chỉ xuất hiện khi lỗi gắn với trường cụ thể.
+
+| HTTP | `code` | Khi nào |
+|---|---|---|
+| 400 | `invalid_request` | JSON hỏng, thiếu hoặc sai trường, query sai |
+| 401 | `unauthorized` | Chưa đăng nhập, phiên hết hạn, sai token webhook |
+| 401 | `invalid_credentials` | Sai email hoặc mật khẩu (không nói rõ cái nào) |
+| 404 | `not_found` | Không có ticket |
+| 409 | `ticket_closed` | Trả lời ticket đã đóng |
+| 409 | `open_ticket_exists` | Mở lại ticket khi khách đã có ticket khác chưa đóng trên cùng kênh |
+| 413 | `payload_too_large` | Body quá 64 KiB |
+| 500 | `internal` | Lỗi khác; chi tiết chỉ nằm trong log |
+
+## Xác thực
+
+- Nhân viên: JWT HS256 trong cookie `session` (`HttpOnly`, `SameSite=Strict`, `Path=/`, 12 giờ, `Secure` theo cấu hình). JavaScript không đọc được token.
+- Kênh gửi tin vào: header `X-Inbound-Token`, so sánh constant-time.
+
+## Kiểu dữ liệu
+
+```ts
+type User = { id: number; email: string; name: string };
+
+type TicketStatus = "open" | "pending" | "closed";
+// open: chờ nhân viên; pending: đã trả lời, chờ khách; closed: đã xong
+
+type Ticket = {
+  id: number;
+  channel: string;
+  customerEmail: string;
+  customerName: string;
+  subject: string;
+  status: TicketStatus;
+  lastMessagePreview: string; // tối đa 140 ký tự (rune)
+  lastMessageAt: string;
+  createdAt: string;
+};
+
+type Message = {
+  id: string;
+  ticketId: number;
+  direction: "inbound" | "outbound";
+  authorName: string;
+  body: string;
+  createdAt: string;
+};
+```
+
+## Endpoint
+
+### `POST /api/auth/login`
+Body `{ "email", "password" }` → `200 { "user": User }` và đặt cookie.
+
+### `POST /api/auth/logout`
+→ `204`, xoá cookie. Gọi khi chưa đăng nhập vẫn `204`.
+
+### `GET /api/auth/me`
+→ `200 { "user": User }` hoặc `401`.
+
+### `POST /api/inbound/messages` (header `X-Inbound-Token`)
+
+```json
+{
+  "externalId": "msg-001",
+  "channel": "web",
+  "customerEmail": "khach@example.com",
+  "customerName": "Khách A",
+  "subject": "Không đăng nhập được",
+  "body": "Tôi quên mật khẩu"
+}
+```
+
+- Bắt buộc mọi trường trừ `subject` (mặc định `"(không có tiêu đề)"`).
+- Giới hạn theo rune: `externalId` 200, `channel` 32 (`[a-z0-9_-]+`), `customerEmail` 254, `customerName` 120, `subject` 200, `body` 10000. Email được trim và chuyển chữ thường; `body` chỉ toàn khoảng trắng là không hợp lệ.
+- Khách đang có ticket chưa đóng trên cùng kênh: tin được thêm vào ticket đó và ticket về `open`. Nếu không: tạo ticket mới.
+- `201 { "ticketId": 1, "messageId": "...", "duplicate": false }`.
+- Gửi lại cùng `(channel, externalId)`: `200`, cùng `ticketId` và `messageId`, `duplicate: true`, không đổi dữ liệu.
+
+### `GET /api/tickets?status=open&limit=20&cursor=...`
+- `status` tuỳ chọn; `limit` 1–100, mặc định 20; `cursor` là chuỗi mờ lấy từ trang trước.
+- Sắp theo `lastMessageAt` giảm dần, rồi `id` giảm dần.
+- `200 { "tickets": Ticket[], "nextCursor": string | null }`.
+
+### `GET /api/tickets/{id}`
+→ `200 { "ticket": Ticket }`.
+
+### `PATCH /api/tickets/{id}`
+Body `{ "status": "open" | "closed" }` → `200 { "ticket": Ticket }`.
+- `pending` chỉ do hệ thống đặt khi trả lời, gửi lên bị `400`.
+- Mở lại ticket khi khách đã có ticket khác chưa đóng trên cùng kênh: `409` với code `open_ticket_exists`.
+
+### `GET /api/tickets/{id}/messages`
+→ `200 { "messages": Message[] }`, cũ trước mới sau. Tuần 1 trả tối đa 500 tin mới nhất.
+
+### `POST /api/tickets/{id}/messages`
+Body `{ "clientMessageId": "<uuid>", "body": "..." }` → `201 { "message": Message }`, ticket chuyển `pending`.
+- `body` tối đa 10000 rune, không được toàn khoảng trắng.
+- Gửi lại cùng `clientMessageId` cho cùng ticket: `200` với đúng tin đã lưu.
+
+### `GET /healthz`, `GET /readyz` (không có tiền tố `/api`)
+`healthz`: tiến trình còn sống → `200`. `readyz`: ping được PostgreSQL và MongoDB → `200`, ngược lại `503`.

@@ -1,0 +1,23 @@
+# Bí mật và cấu hình cục bộ
+.env
+.env.local
+
+# Phụ thuộc và kết quả build
+node_modules/
+dist/
+build/
+bin/
+*.exe
+*.test
+
+# Coverage
+coverage/
+coverage.out
+
+# Editor và hệ điều hành
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,13 @@
+.git
+.gitignore
+.env
+bin/
+build/
+coverage*
+*.out
+*.exe
+*.test
+.vscode/
+.idea/
+Dockerfile
+.dockerignore

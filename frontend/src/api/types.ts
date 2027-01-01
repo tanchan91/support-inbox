@@ -1,0 +1,27 @@
+// Kiểu dữ liệu theo docs/api.md
+export type User = { id: number; email: string; name: string }
+
+export type TicketStatus = 'open' | 'pending' | 'closed'
+
+export type Ticket = {
+  id: number
+  channel: string
+  customerEmail: string
+  customerName: string
+  subject: string
+  status: TicketStatus
+  lastMessagePreview: string
+  lastMessageAt: string
+  createdAt: string
+}
+
+export type Message = {
+  id: string
+  ticketId: number
+  direction: 'inbound' | 'outbound'
+  authorName: string
+  body: string
+  createdAt: string
+}
+
+export type TicketPage = { tickets: Ticket[]; nextCursor: string | null }

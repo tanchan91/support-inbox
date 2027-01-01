@@ -1,0 +1,8 @@
+{
+  "externalId": "demo-001",
+  "channel": "web",
+  "customerEmail": "khach@example.com",
+  "customerName": "Khách A",
+  "subject": "Không đăng nhập được",
+  "body": "Chào bạn, tôi quên mật khẩu và không nhận được email đặt lại."
+}

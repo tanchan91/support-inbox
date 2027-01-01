@@ -1,0 +1,88 @@
+package ticket
+
+import (
+	"context"
+	"encoding/base64"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestCursorRoundTrip(t *testing.T) {
+	want := Cursor{LastMessageAt: time.Date(2027, 1, 1, 10, 20, 30, 123456000, time.UTC), ID: 42}
+	got, err := DecodeCursor(want.Encode())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.LastMessageAt.Equal(want.LastMessageAt) || got.ID != want.ID {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestDecodeCursorInvalid(t *testing.T) {
+	enc := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
+	for _, s := range []string{"!!!", enc("abc"), enc("yesterday|1"), enc("2027-01-01T00:00:00Z|x"), enc("2027-01-01T00:00:00Z|0")} {
+		if _, err := DecodeCursor(s); err == nil {
+			t.Errorf("DecodeCursor(%q): want error", s)
+		}
+	}
+}
+
+// fakeStore trả về n ticket, không quá limit được yêu cầu.
+type fakeStore struct {
+	Store
+	n int
+}
+
+func (f fakeStore) List(_ context.Context, _ Status, _ *Cursor, limit int) ([]Ticket, error) {
+	var out []Ticket
+	for i := range min(f.n, limit) {
+		out = append(out, Ticket{ID: int64(i + 1)})
+	}
+	return out, nil
+}
+
+func TestListPaging(t *testing.T) {
+	tests := []struct {
+		rows, wantLen int
+		wantNext      bool
+	}{{0, 0, false}, {2, 2, false}, {3, 2, true}}
+	for _, tt := range tests {
+		page, next, err := NewService(fakeStore{n: tt.rows}).List(context.Background(), "", nil, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if page == nil || len(page) != tt.wantLen || (next != nil) != tt.wantNext {
+			t.Errorf("rows=%d: page=%v next=%v", tt.rows, page, next)
+		}
+	}
+}
+
+func TestHandlerValidation(t *testing.T) {
+	h := NewHandler(NewService(fakeStore{}))
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/tickets", h.List)
+	mux.HandleFunc("PATCH /api/tickets/{id}", h.Update)
+
+	tests := []struct {
+		method, target, body string
+		status               int
+	}{
+		{"GET", "/api/tickets", "", 200},
+		{"GET", "/api/tickets?status=done", "", 400},
+		{"GET", "/api/tickets?limit=0", "", 400},
+		{"GET", "/api/tickets?limit=101", "", 400},
+		{"GET", "/api/tickets?cursor=xxx", "", 400},
+		{"PATCH", "/api/tickets/abc", `{"status":"open"}`, 404},
+		{"PATCH", "/api/tickets/1", `{"status":"pending"}`, 400},
+	}
+	for _, tt := range tests {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(tt.method, tt.target, strings.NewReader(tt.body)))
+		if w.Code != tt.status {
+			t.Errorf("%s %s: got %d %s, want %d", tt.method, tt.target, w.Code, w.Body, tt.status)
+		}
+	}
+}
