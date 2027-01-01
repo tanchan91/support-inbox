@@ -94,3 +94,31 @@ func TestMessageIDFitsAMQP(t *testing.T) {
 		t.Fatalf("len=%d id=%q", len(id), id)
 	}
 }
+
+func TestNormalizeCustomerRef(t *testing.T) {
+	// 210 runes: a valid email, but longer than a ref may be.
+	longEmail := strings.Repeat("a", 60) + "@" + strings.Repeat(strings.Repeat("b", 48)+".", 3) + "vn"
+	tests := []struct {
+		name, channel, email, ref, want string
+	}{
+		{"defaults to the normalized email", "web", " A@Example.com ", "", "a@example.com"},
+		{"kept", "zalo", "a@example.com", "user-1", "user-1"},
+		{"email channel ignores it", "email", "a@example.com", "user-1", "a@example.com"},
+		{"long email as its own ref", "web", longEmail, "", longEmail},
+		{"too long", "web", "a@example.com", strings.Repeat("r", 201), ""},
+		{"blank", "web", "a@example.com", "  ", ""},
+	}
+	for _, tt := range tests {
+		m := Message{ExternalID: "1", Channel: tt.channel, CustomerEmail: tt.email, CustomerRef: tt.ref, CustomerName: "A", Body: "x"}
+		got, err := m.Normalize()
+		if (err != nil) != (tt.want == "") || (err == nil && got.CustomerRef != tt.want) {
+			t.Errorf("%s: %q %v", tt.name, got.CustomerRef, err)
+		}
+		// The worker normalizes the queued message a second time.
+		if err == nil {
+			if again, err := got.Normalize(); err != nil || again != got {
+				t.Errorf("%s again: %+v %v", tt.name, again, err)
+			}
+		}
+	}
+}

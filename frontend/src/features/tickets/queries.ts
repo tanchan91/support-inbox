@@ -4,10 +4,11 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type QueryClient,
 } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { api } from '@/api/client'
-import type { Message, TicketStatus } from '@/api/types'
+import { api, ApiError } from '@/api/client'
+import type { Delivery, Message, TicketStatus } from '@/api/types'
 import { usePollInterval } from '@/features/realtime/polling'
 import { useDrafts } from './drafts'
 
@@ -93,6 +94,44 @@ export function useSetStatus(id: number) {
   return mutation
 }
 
+// A reply that is only saved or queued must not be announced as received by the customer.
+const REPLY_TOASTS: Record<Delivery['status'], string> = {
+  pending: 'Đã lưu trả lời, đang gửi cho khách',
+  sent: 'Đã gửi trả lời',
+  failed: 'Đã lưu trả lời nhưng gửi không thành công',
+  unsupported: 'Đã lưu trả lời, chưa gửi ra ngoài',
+}
+
+// Sending or retrying a reply also changes the ticket status, the lists and the counts.
+function refreshTicket(queryClient: QueryClient, ticketId: number) {
+  queryClient.invalidateQueries({ queryKey: ['messages', ticketId] })
+  queryClient.invalidateQueries({ queryKey: ['ticket', ticketId] })
+  queryClient.invalidateQueries({ queryKey: ['tickets'] })
+  queryClient.invalidateQueries({ queryKey: ['counts'] })
+}
+
+export function useRetryMessage(ticketId: number, messageId: string) {
+  const queryClient = useQueryClient()
+  const mutationKey = ['retry', ticketId, messageId]
+  const mutation = useMutation({
+    mutationKey,
+    mutationFn: () => api.retryMessage(ticketId, messageId),
+    onSuccess: ({ message }) => {
+      queryClient.setQueryData<Message[]>(['messages', ticketId], (old) =>
+        old?.map((item) => (item.id === message.id ? message : item)),
+      )
+    },
+    onError: (error) => {
+      // Someone else already retried it: the refetch below shows the current state.
+      if (error instanceof ApiError && error.code === 'not_retryable') return
+      toast.error(error.message)
+    },
+    onSettled: () => refreshTicket(queryClient, ticketId),
+  })
+  const isRetrying = useIsMutating({ mutationKey }) > 0
+  return { retry: () => mutation.mutate(), isRetrying }
+}
+
 export function useSendMessage(ticketId: number) {
   const queryClient = useQueryClient()
   const { clearSentDraft } = useDrafts()
@@ -105,17 +144,13 @@ export function useSendMessage(ticketId: number) {
     // Callbacks declared here still run even if the user has moved on to another ticket.
     onSuccess: ({ message }, { clientMessageId }) => {
       clearSentDraft(ticketId, clientMessageId)
+      if (message.delivery) toast(REPLY_TOASTS[message.delivery.status])
       queryClient.setQueryData<Message[]>(['messages', ticketId], (old) =>
         old && !old.some((item) => item.id === message.id) ? [...old, message] : old,
       )
     },
     // Reload even on error, for example when another agent has just closed the ticket.
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['messages', ticketId] })
-      queryClient.invalidateQueries({ queryKey: ['ticket', ticketId] })
-      queryClient.invalidateQueries({ queryKey: ['tickets'] })
-      queryClient.invalidateQueries({ queryKey: ['counts'] })
-    },
+    onSettled: () => refreshTicket(queryClient, ticketId),
   })
 
   // Count by mutationKey so the Send button stays disabled when returning to a ticket whose send is still in progress.

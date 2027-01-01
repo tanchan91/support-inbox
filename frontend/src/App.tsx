@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { ProtectedRoute } from '@/features/auth/ProtectedRoute'
 import { InboxLayout } from '@/features/layout/InboxLayout'
+import { createTicketInvalidator } from '@/features/realtime/invalidation'
 import { RealtimeProvider } from '@/features/realtime/RealtimeProvider'
 import { ConversationPage } from '@/features/tickets/ConversationPage'
 import { NoSelection } from '@/features/tickets/NoSelection'
@@ -15,7 +16,7 @@ export function App() {
         <Route element={<ProtectedRoute />}>
           <Route
             element={
-              <RealtimeProvider>
+              <RealtimeProvider path="/api/ws" createHandler={createTicketInvalidator}>
                 <InboxLayout />
               </RealtimeProvider>
             }

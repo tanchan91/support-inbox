@@ -1,15 +1,31 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { fileURLToPath } from 'node:url'
+import type { Connect, Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
 
+const path = (file: string) => fileURLToPath(new URL(file, import.meta.url))
+
+// nginx serves /chat and /demo in production; do the same in dev and preview.
+const rewrite: Connect.NextHandleFunction = (request, _response, next) => {
+  request.url = request.url?.replace(/^\/(chat|demo)(?=$|\?)/, '/$1.html')
+  next()
+}
+const cleanUrls: Plugin = {
+  name: 'clean-urls',
+  configureServer: (server) => void server.middlewares.use(rewrite),
+  configurePreviewServer: (server) => void server.middlewares.use(rewrite),
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), cleanUrls],
   resolve: {
-    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+    alias: { '@': path('./src') },
   },
   build: {
     rolldownOptions: {
+      // Two separate pages: the agent inbox and the customer chat.
+      input: { main: path('./index.html'), chat: path('./chat.html') },
       output: {
         // Split React into its own file: it changes rarely, so the browser can cache it for a long time.
         codeSplitting: {

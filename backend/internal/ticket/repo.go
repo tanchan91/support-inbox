@@ -13,7 +13,7 @@ import (
 )
 
 const columns = `id, channel, customer_email, customer_name, subject, status,
-	last_message_preview, last_message_at, created_at`
+	last_message_preview, last_message_at, created_at, customer_ref`
 
 type Repo struct {
 	pool *pgxpool.Pool
@@ -30,16 +30,16 @@ func (r *Repo) UpsertActive(ctx context.Context, in Inbound) (Ticket, error) {
 	// GREATEST and CASE: a request that arrived earlier but is written later must not
 	// move the ticket back to an older message.
 	return scanOne(r.pool.QueryRow(ctx, `
-		INSERT INTO tickets (channel, customer_email, customer_name, subject, last_message_preview, last_message_at, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $6)
-		ON CONFLICT (channel, customer_email) WHERE status <> 'closed'
+		INSERT INTO tickets (channel, customer_email, customer_name, subject, last_message_preview, last_message_at, created_at, customer_ref)
+		VALUES ($1, $2, $3, $4, $5, $6, $6, $7)
+		ON CONFLICT (channel, customer_ref) WHERE status <> 'closed'
 		DO UPDATE SET
 			status = 'open',
 			last_message_preview = CASE WHEN EXCLUDED.last_message_at >= tickets.last_message_at
 				THEN EXCLUDED.last_message_preview ELSE tickets.last_message_preview END,
 			last_message_at = GREATEST(tickets.last_message_at, EXCLUDED.last_message_at)
 		RETURNING `+columns,
-		in.Channel, in.CustomerEmail, in.CustomerName, in.Subject, in.Preview, in.At))
+		in.Channel, in.CustomerEmail, in.CustomerName, in.Subject, in.Preview, in.At, in.CustomerRef))
 }
 
 // MarkReplied moves the ticket to pending. The WHERE condition makes repeat calls safe:
@@ -50,6 +50,25 @@ func (r *Repo) MarkReplied(ctx context.Context, id int64, preview string, at tim
 		WHERE id = $1 AND status <> 'closed' AND last_message_at <= $3`,
 		id, preview, at)
 	return err
+}
+
+// Reopen moves a replied ticket back to open, when the reply could not be delivered.
+// A closed ticket stays closed.
+func (r *Repo) Reopen(ctx context.Context, id int64) error {
+	_, err := r.pool.Exec(ctx, `UPDATE tickets SET status = 'open' WHERE id = $1 AND status = 'pending'`, id)
+	return err
+}
+
+// ListByCustomerRef returns the customer's tickets on one channel, newest first.
+func (r *Repo) ListByCustomerRef(ctx context.Context, channel, ref string, limit int) ([]Ticket, error) {
+	rows, err := r.pool.Query(ctx, `SELECT `+columns+` FROM tickets
+		WHERE channel = $1 AND customer_ref = $2 ORDER BY id DESC LIMIT $3`, channel, ref, limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Ticket, error) {
+		return scan(row)
+	})
 }
 
 func (r *Repo) Get(ctx context.Context, id int64) (Ticket, error) {
@@ -141,7 +160,7 @@ func scanOne(row pgx.Row) (Ticket, error) {
 func scan(row pgx.Row) (Ticket, error) {
 	var t Ticket
 	err := row.Scan(&t.ID, &t.Channel, &t.CustomerEmail, &t.CustomerName, &t.Subject, &t.Status,
-		&t.LastMessagePreview, &t.LastMessageAt, &t.CreatedAt)
+		&t.LastMessagePreview, &t.LastMessageAt, &t.CreatedAt, &t.CustomerRef)
 	// pgx returns times in the machine's time zone; the API uses UTC by convention.
 	t.LastMessageAt = t.LastMessageAt.UTC()
 	t.CreatedAt = t.CreatedAt.UTC()

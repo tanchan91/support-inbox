@@ -5,6 +5,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/mail"
 	"strconv"
 )
 
@@ -15,6 +16,7 @@ type API struct {
 	MongoDatabase string
 	RedisURL      string
 	JWTSecret     string
+	ChatSecret    string
 	CookieSecure  bool
 	TrustProxy    bool
 }
@@ -23,6 +25,22 @@ type Intake struct {
 	HTTPAddr     string
 	RabbitMQURL  string
 	InboundToken string
+	ChatSecret   string
+	CookieSecure bool
+	MailFrom     mail.Address
+}
+
+type Sender struct {
+	HTTPAddr      string
+	DatabaseURL   string
+	MongoURI      string
+	MongoDatabase string
+	RedisURL      string
+	MailFrom      mail.Address
+	SMTPAddr      string
+	SMTPUsername  string
+	SMTPPassword  string
+	SMTPStartTLS  bool
 }
 
 type Worker struct {
@@ -62,15 +80,12 @@ func LoadAPI(getenv func(string) string) (API, error) {
 		MongoURI:      l.required("MONGO_URI"),
 		MongoDatabase: l.mongoDatabase(),
 		RedisURL:      l.required("REDIS_URL"),
-		JWTSecret:     getenv("JWT_SECRET"),
+		JWTSecret:     l.secret("JWT_SECRET"),
+		ChatSecret:    l.secret("CHAT_SECRET"),
 		CookieSecure:  l.boolean("COOKIE_SECURE"),
 		TrustProxy:    l.boolean("TRUST_PROXY"),
 	}
-	// HS256 needs a key at least as long as the hash (256 bits); a shorter one is easy
-	// to brute force.
-	if len(c.JWTSecret) < 32 {
-		l.errs = append(l.errs, errors.New("JWT_SECRET must be at least 32 bytes"))
-	}
+
 	return c, errors.Join(l.errs...)
 }
 
@@ -80,6 +95,9 @@ func LoadIntake(getenv func(string) string) (Intake, error) {
 		HTTPAddr:     HTTPAddr(getenv),
 		RabbitMQURL:  l.required("RABBITMQ_URL"),
 		InboundToken: l.required("INBOUND_TOKEN"),
+		ChatSecret:   l.secret("CHAT_SECRET"),
+		CookieSecure: l.boolean("COOKIE_SECURE"),
+		MailFrom:     l.mailFrom(),
 	}
 	return c, errors.Join(l.errs...)
 }
@@ -102,6 +120,33 @@ func LoadWorker(getenv func(string) string) (Worker, error) {
 			l.errs = append(l.errs, errors.New("WORKER_CONCURRENCY must be between 1 and 65535"))
 		}
 		c.Concurrency = n
+	}
+	return c, errors.Join(l.errs...)
+}
+
+func LoadSender(getenv func(string) string) (Sender, error) {
+	l := loader{getenv: getenv}
+	c := Sender{
+		HTTPAddr:      HTTPAddr(getenv),
+		DatabaseURL:   l.required("DATABASE_URL"),
+		MongoURI:      l.required("MONGO_URI"),
+		MongoDatabase: l.mongoDatabase(),
+		RedisURL:      l.required("REDIS_URL"),
+		MailFrom:      l.mailFrom(),
+		SMTPAddr:      orDefault(getenv("SMTP_ADDR"), "mailpit:1025"),
+		SMTPUsername:  getenv("SMTP_USERNAME"),
+		SMTPPassword:  getenv("SMTP_PASSWORD"),
+	}
+	switch orDefault(getenv("SMTP_TLS"), "none") {
+	case "starttls":
+		c.SMTPStartTLS = true
+	case "none":
+		// Never send a password over an unencrypted connection.
+		if c.SMTPUsername != "" {
+			l.errs = append(l.errs, errors.New("SMTP_USERNAME needs SMTP_TLS=starttls"))
+		}
+	default:
+		l.errs = append(l.errs, errors.New("SMTP_TLS must be none or starttls"))
 	}
 	return c, errors.Join(l.errs...)
 }
@@ -137,6 +182,25 @@ func (l *loader) required(name string) string {
 		l.errs = append(l.errs, fmt.Errorf("%s is required", name))
 	}
 	return v
+}
+
+// secret reads a signing key. HS256 needs one at least as long as the hash (256 bits); a
+// shorter one is easy to brute force.
+func (l *loader) secret(name string) string {
+	v := l.getenv(name)
+	if len(v) < 32 {
+		l.errs = append(l.errs, fmt.Errorf("%s must be at least 32 bytes", name))
+	}
+	return v
+}
+
+func (l *loader) mailFrom() mail.Address {
+	address, err := mail.ParseAddress(orDefault(l.getenv("MAIL_FROM"), "Hỗ trợ <support@example.com>"))
+	if err != nil {
+		l.errs = append(l.errs, fmt.Errorf("MAIL_FROM: %w", err))
+		return mail.Address{}
+	}
+	return *address
 }
 
 func (l *loader) boolean(name string) bool {

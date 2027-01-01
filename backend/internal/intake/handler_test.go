@@ -34,7 +34,7 @@ const valid = `{"externalId":"m1","channel":"web","customerEmail":" A@Example.co
 
 func TestHandler(t *testing.T) {
 	publisher := &fakePublisher{}
-	handler := Handler("secret-token", publisher, "q", slog.New(slog.DiscardHandler))
+	handler := newHandlers(Options{InboundToken: "secret-token"}, publisher, "q", slog.New(slog.DiscardHandler)).webhook
 	send := func(token, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodPost, "/api/inbound/messages", strings.NewReader(body))
 		if token != "" {

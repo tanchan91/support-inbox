@@ -1,4 +1,4 @@
-// Command api is the HTTP server for agents: REST and WebSocket.
+// Command api is the HTTP server for agents and chat customers: REST and WebSocket.
 // The migrate subcommand prepares the databases and exits.
 package main
 
@@ -11,11 +11,13 @@ import (
 
 	"support-inbox/backend/internal/app"
 	"support-inbox/backend/internal/auth"
+	"support-inbox/backend/internal/chat"
 	"support-inbox/backend/internal/config"
 	"support-inbox/backend/internal/conversation"
 	"support-inbox/backend/internal/database"
 	"support-inbox/backend/internal/realtime"
 	"support-inbox/backend/internal/server"
+	"support-inbox/backend/internal/ticket"
 )
 
 func main() {
@@ -38,13 +40,15 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	}
 	defer rdb.Close()
 
-	hub := realtime.NewHub()
+	hub, chatHub := realtime.NewHub(), realtime.NewHub()
 	handler, err := server.New(server.Deps{
 		Postgres:     pool,
 		Mongo:        mongoDB,
 		Redis:        rdb,
 		Hub:          hub,
+		ChatHub:      chatHub,
 		JWTSecret:    cfg.JWTSecret,
+		ChatSecret:   cfg.ChatSecret,
 		CookieSecure: cfg.CookieSecure,
 		TrustProxy:   cfg.TrustProxy,
 		Logger:       logger,
@@ -58,7 +62,8 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	subscribeCtx, stopSubscribe := context.WithCancel(ctx)
 	go func() {
 		defer close(subscribed)
-		realtime.Subscribe(subscribeCtx, rdb, realtime.Channel, hub, logger)
+		fanout := realtime.Fanout{Agents: hub, Chat: chatHub, RefOf: chat.RefLookup(ticket.NewRepo(pool))}
+		realtime.Subscribe(subscribeCtx, rdb, realtime.Channel, fanout, logger)
 	}()
 	defer func() {
 		stopSubscribe()
@@ -66,6 +71,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	}()
 	// Server.Shutdown does not touch WebSockets, so the hub has to close them itself.
 	defer hub.Close()
+	defer chatHub.Close()
 
 	return app.Serve(ctx, cfg.HTTPAddr, handler, logger)
 }

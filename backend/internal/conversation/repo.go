@@ -24,6 +24,14 @@ type document struct {
 	AuthorID        int64         `bson:"authorId,omitempty"`
 	Body            string        `bson:"body"`
 	CreatedAt       time.Time     `bson:"createdAt"`
+	Delivery        *delivery     `bson:"delivery,omitempty"`
+}
+
+type delivery struct {
+	Status        DeliveryStatus `bson:"status"`
+	Error         DeliveryError  `bson:"error,omitempty"`
+	Attempts      int            `bson:"attempts"`
+	NextAttemptAt time.Time      `bson:"nextAttemptAt"`
 }
 
 type Repo struct {
@@ -46,6 +54,10 @@ func (r *Repo) EnsureIndexes(ctx context.Context) error {
 		{Keys: bson.D{{Key: "ticketId", Value: 1}, {Key: "createdAt", Value: 1}, {Key: "_id", Value: 1}}},
 		{Keys: bson.D{{Key: "channel", Value: 1}, {Key: "externalId", Value: 1}}, Options: uniqueWhereExists("externalId")},
 		{Keys: bson.D{{Key: "ticketId", Value: 1}, {Key: "clientMessageId", Value: 1}}, Options: uniqueWhereExists("clientMessageId")},
+		// The sender polls every second; this index holds only what is waiting to be sent.
+		{Keys: bson.D{{Key: "createdAt", Value: 1}, {Key: "_id", Value: 1}}, Options: options.Index().
+			SetName("pending_delivery").
+			SetPartialFilterExpression(bson.D{{Key: "delivery.status", Value: DeliveryPending}})},
 	})
 	return err
 }
@@ -64,6 +76,9 @@ func (r *Repo) Insert(ctx context.Context, m Message) (Message, error) {
 		AuthorID:        m.AuthorID,
 		Body:            m.Body,
 		CreatedAt:       m.CreatedAt,
+	}
+	if d := m.Delivery; d != nil {
+		doc.Delivery = &delivery{Status: d.Status, Error: d.Error, Attempts: d.Attempts, NextAttemptAt: d.NextAttemptAt}
 	}
 	_, err := r.messages.InsertOne(ctx, doc)
 	if mongo.IsDuplicateKeyError(err) {
@@ -97,11 +112,16 @@ func (r *Repo) findOne(ctx context.Context, filter bson.D) (Message, error) {
 
 // ListByTicket returns the limit newest messages, ordered oldest first.
 func (r *Repo) ListByTicket(ctx context.Context, ticketID int64, limit int) ([]Message, error) {
+	return r.ListByTickets(ctx, []int64{ticketID}, limit)
+}
+
+// ListByTickets is ListByTicket across several tickets.
+func (r *Repo) ListByTickets(ctx context.Context, ticketIDs []int64, limit int) ([]Message, error) {
 	// Sort descending so the limit keeps the newest messages, then reverse.
 	opts := options.Find().
 		SetSort(bson.D{{Key: "createdAt", Value: -1}, {Key: "_id", Value: -1}}).
 		SetLimit(int64(limit))
-	cur, err := r.messages.Find(ctx, bson.D{{Key: "ticketId", Value: ticketID}}, opts)
+	cur, err := r.messages.Find(ctx, bson.D{{Key: "ticketId", Value: bson.D{{Key: "$in", Value: ticketIDs}}}}, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -110,15 +130,14 @@ func (r *Repo) ListByTicket(ctx context.Context, ticketID int64, limit int) ([]M
 		return nil, err
 	}
 	messages := make([]Message, 0, len(docs))
-	for _, d := range docs {
+	for _, d := range slices.Backward(docs) {
 		messages = append(messages, d.message())
 	}
-	slices.Reverse(messages)
 	return messages, nil
 }
 
 func (d document) message() Message {
-	return Message{
+	m := Message{
 		ID:              d.ID.Hex(),
 		TicketID:        d.TicketID,
 		Direction:       d.Direction,
@@ -130,4 +149,8 @@ func (d document) message() Message {
 		Body:            d.Body,
 		CreatedAt:       d.CreatedAt.UTC(),
 	}
+	if x := d.Delivery; x != nil {
+		m.Delivery = &Delivery{Status: x.Status, Error: x.Error, Attempts: x.Attempts, NextAttemptAt: x.NextAttemptAt.UTC()}
+	}
+	return m
 }

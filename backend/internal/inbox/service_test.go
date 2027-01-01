@@ -32,13 +32,13 @@ func (f *fakeTickets) Get(_ context.Context, id int64) (ticket.Ticket, error) {
 func (f *fakeTickets) UpsertActive(_ context.Context, in ticket.Inbound) (ticket.Ticket, error) {
 	for i := range f.rows {
 		t := &f.rows[i]
-		if t.Channel == in.Channel && t.CustomerEmail == in.CustomerEmail && t.Status != ticket.StatusClosed {
+		if t.Channel == in.Channel && t.CustomerRef == in.CustomerRef && t.Status != ticket.StatusClosed {
 			t.Status, t.LastMessagePreview, t.LastMessageAt = ticket.StatusOpen, in.Preview, in.At
 			return *t, nil
 		}
 	}
 	t := ticket.Ticket{
-		ID: int64(len(f.rows) + 1), Channel: in.Channel, CustomerEmail: in.CustomerEmail, Subject: in.Subject,
+		ID: int64(len(f.rows) + 1), Channel: in.Channel, CustomerRef: in.CustomerRef, CustomerEmail: in.CustomerEmail, Subject: in.Subject,
 		Status: ticket.StatusOpen, LastMessagePreview: in.Preview, LastMessageAt: in.At,
 	}
 	f.rows = append(f.rows, t)
@@ -103,6 +103,20 @@ func (f *fakeMessages) FindByClientID(_ context.Context, ticketID int64, id stri
 
 func (f *fakeMessages) ListByTicket(context.Context, int64, int) ([]conversation.Message, error) {
 	return nil, nil
+}
+
+func (f *fakeMessages) Retry(_ context.Context, ticketID int64, id string, _ time.Time) (conversation.Message, error) {
+	for i, m := range f.rows {
+		if m.ID != id || m.TicketID != ticketID {
+			continue
+		}
+		if m.Delivery == nil || m.Delivery.Status != conversation.DeliveryFailed {
+			return conversation.Message{}, conversation.ErrNotRetryable
+		}
+		f.rows[i].Delivery = &conversation.Delivery{Status: conversation.DeliveryPending}
+		return f.rows[i], nil
+	}
+	return conversation.Message{}, conversation.ErrNotFound
 }
 
 type fakeNotifier struct{ ids []int64 }
@@ -266,6 +280,48 @@ func TestLateReplyRetryKeepsNewerInbound(t *testing.T) {
 	f.reply(t, replyInput)
 	if f.tickets.rows[0] != want || want.Status != ticket.StatusOpen {
 		t.Fatalf("ticket=%+v, want %+v", f.tickets.rows[0], want)
+	}
+}
+
+func TestNewDelivery(t *testing.T) {
+	tests := []struct {
+		channel, ref string
+		want         conversation.DeliveryStatus
+	}{
+		{"email", "a@example.com", conversation.DeliveryPending},
+		{"web", "chat:ABC", conversation.DeliverySent},
+		{"web", "a@example.com", conversation.DeliveryUnsupported},
+		{"web", "user-1", conversation.DeliveryUnsupported},
+		{"zalo", "chat:ABC", conversation.DeliveryUnsupported},
+	}
+	for _, tt := range tests {
+		if got := newDelivery(tt.channel, tt.ref, time.Time{}); got.Status != tt.want || got.Error != "" {
+			t.Errorf("%s %s: %+v, want %s", tt.channel, tt.ref, got, tt.want)
+		}
+	}
+}
+
+func TestRetryDelivery(t *testing.T) {
+	f := newFixture()
+	f.receive(t, "m1")
+	msg, _ := f.reply(t, replyInput)
+
+	if _, err := f.service.Retry(context.Background(), 1, msg.ID); !errors.Is(err, conversation.ErrNotRetryable) {
+		t.Fatalf("retry of a message that has not failed: %v", err)
+	}
+
+	// What the sender does on a final failure.
+	f.messages.rows[1].Delivery = &conversation.Delivery{Status: conversation.DeliveryFailed}
+	f.tickets.rows[0].Status = ticket.StatusOpen
+
+	// Sending the same reply request again must not mark the ticket replied.
+	if again, _ := f.reply(t, replyInput); again.Delivery.Status != conversation.DeliveryFailed || f.tickets.rows[0].Status != ticket.StatusOpen {
+		t.Fatalf("replay: %+v ticket %s", again.Delivery, f.tickets.rows[0].Status)
+	}
+
+	got, err := f.service.Retry(context.Background(), 1, msg.ID)
+	if err != nil || got.Delivery.Status != conversation.DeliveryPending || f.tickets.rows[0].Status != ticket.StatusPending {
+		t.Fatalf("retry: %+v %v ticket %s", got.Delivery, err, f.tickets.rows[0].Status)
 	}
 }
 

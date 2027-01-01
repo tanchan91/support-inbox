@@ -1,6 +1,6 @@
 # Support Inbox
 
-Hộp thư hỗ trợ khách hàng: tin nhắn của khách đổ vào thành ticket, nhân viên xem và trả lời trên một giao diện. Dự án làm trong 4 tuần; **hiện tại là hết tuần 2**: có queue, tự thử lại khi lỗi và cập nhật real time; chưa có AI.
+Hộp thư hỗ trợ khách hàng: tin nhắn của khách đổ vào thành ticket, nhân viên xem và trả lời trên một giao diện. Dự án làm trong 4 tuần; **hiện tại là hết tuần 2**: có queue, tự thử lại khi lỗi, cập nhật real time, trả lời khách qua email và web chat; chưa có AI.
 
 ## Chạy thử
 
@@ -18,7 +18,19 @@ Nạp 28 hội thoại mẫu qua API (cần Node 24+; chạy lại không sinh b
 node examples/seed-demo.mjs
 ```
 
-Giả làm khách gửi tin (chạy từ thư mục gốc):
+**Thử web chat:** mở <http://localhost:3000/demo>, bấm nút chat và nhắn như một khách hàng, rồi trả lời ở hộp thư trong tab khác.
+
+**Thử email:** lệnh này giả làm khách gửi thư. Trả lời trong hộp thư rồi xem thư gửi ra ở Mailpit, hộp thư giả tại <http://localhost:8025>.
+
+```powershell
+node examples/email-demo.mjs send "Cho mình hỏi về đơn hàng"
+```
+
+```powershell
+node examples/email-demo.mjs reply "Cảm ơn shop"
+```
+
+**Gửi qua webhook chung** (chạy từ thư mục gốc):
 
 ```powershell
 curl.exe -i http://localhost:3000/api/inbound/messages -H "X-Inbound-Token: local-inbound-token" -H "Content-Type: application/json" --data-binary "@examples/inbound.json"
@@ -49,21 +61,27 @@ flowchart LR
     API --> MG
     W -->|ticket.changed| R((Redis pub/sub))
     API <--> R
+    MG -->|tin chờ gửi| S[sender]
+    S -->|SMTP| ML[Email khách]
 ```
 
-Một mã nguồn Go, một image, ba tiến trình:
+Một mã nguồn Go, một image, bốn tiến trình:
 
 | Tiến trình | Trách nhiệm | Chết thì sao |
 |---|---|---|
 | `intake` | Nhận tin, kiểm tra, đưa vào queue | Kênh ngoài phải gửi lại; nhân viên vẫn làm việc |
 | `worker` | Ghi ticket và tin nhắn | Tin chờ trong queue; nhân viên vẫn làm việc |
-| `api` | REST và WebSocket cho nhân viên | Giao diện ngừng; tin của khách vẫn được nhận và lưu |
+| `api` | REST và WebSocket cho nhân viên và khung chat | Giao diện ngừng; tin của khách vẫn được nhận và lưu |
+| `sender` | Gửi câu trả lời qua email | Câu trả lời chờ ở trạng thái "đang gửi", không mất |
 
 | Package | Trách nhiệm |
 |---|---|
 | `internal/intake`, `internal/worker` | Hai đầu của queue: nhận vào, và xử lý kèm phân loại lỗi |
 | `internal/broker` | Queue, gửi có xác nhận, tự nối lại RabbitMQ |
 | `internal/inbound` | Định dạng tin dùng chung của hai đầu |
+| `internal/mailparse`, `internal/chattoken` | Đọc thư gốc; phiên của khách trong khung chat |
+| `internal/sender`, `internal/mailer` | Lấy tin chờ gửi; soạn thư và nói chuyện với máy chủ SMTP |
+| `internal/chat` | Những gì khách được xem trong khung chat |
 | `internal/inbox` | Nghiệp vụ nhận tin và trả lời: nơi duy nhất phối hợp hai database |
 | `internal/ticket`, `internal/conversation` | Ticket (PostgreSQL) và nội dung tin (MongoDB), không import nhau |
 | `internal/realtime`, `internal/ratelimit` | Hai việc dùng Redis: báo thay đổi và đếm đăng nhập sai |
@@ -71,7 +89,7 @@ Một mã nguồn Go, một image, ba tiến trình:
 
 Phần nghiệp vụ trong `inbox` gần như giữ nguyên từ tuần 1: worker gọi đúng hàm mà HTTP handler từng gọi.
 
-Hàng đợi và real time: [docs/messaging.md](docs/messaging.md). Hợp đồng API: [docs/api.md](docs/api.md). Đặc tả giao diện: [docs/design.md](docs/design.md).
+Hàng đợi và real time: [docs/messaging.md](docs/messaging.md). Gửi tin, email và web chat: [docs/channels.md](docs/channels.md). Hợp đồng API: [docs/api.md](docs/api.md). Đặc tả giao diện: [docs/design.md](docs/design.md).
 
 ## Vì sao chọn như vậy
 
@@ -80,6 +98,10 @@ Hàng đợi và real time: [docs/messaging.md](docs/messaging.md). Hợp đồn
 **RabbitMQ thay vì Kafka hay Redis.** Việc ở đây là hàng đợi công việc: mỗi tin một người xử lý, `ack` từng tin, hẹn giờ thử lại, tin hỏng để riêng. RabbitMQ có sẵn những thứ đó. Kafka mạnh khi cần đọc lại lịch sử và lưu lượng rất lớn, đổi lại phải tự làm phần thử lại từng tin. Redis Streams làm được nhưng mặc định có thể mất dữ liệu vừa ghi khi máy sập.
 
 **Redis chỉ giữ thứ được phép mất.** Gồm sự kiện báo thay đổi và bộ đếm đăng nhập sai. Chống trùng không đặt ở Redis vì key có thể hết hạn, còn unique index nằm cùng chỗ với dữ liệu. Redis chết thì hệ thống vẫn chạy, chỉ chậm cập nhật hơn.
+
+**Trạng thái "đang gửi" nằm ngay trong tin nhắn, không qua RabbitMQ.** Lưu tin rồi mới đẩy vào queue thì tiến trình có thể chết ở giữa: tin đã lưu mà không bao giờ được gửi. Ở đây nội dung và trạng thái gửi được ghi trong một document nên không thể có cái này mà thiếu cái kia. Đó là ý tưởng của *transactional outbox*. Chiều nhận vẫn cần queue, vì phải nhận được tin khi database chết; chiều gửi thì database chết là không có gì để gửi.
+
+**Khung chat không nhận diện khách bằng email.** Email do khách tự gõ, nên ai gõ email của người khác sẽ đọc được hội thoại của họ. Mỗi phiên chat có một id ngẫu nhiên nằm trong cookie đã ký, và chỉ id đó quyết định khách được xem gì.
 
 **WebSocket chỉ nhắc "ticket 12 vừa đổi", không gửi nội dung.** Trình duyệt tải lại qua API, nên quyền truy cập và định dạng chỉ có một nơi quyết định, và lỡ một sự kiện không làm sai dữ liệu. Server-Sent Events cũng đủ cho việc một chiều này. Chọn WebSocket vì tuần sau có thể cần hai chiều (ai đang xem, đang gõ) và để học phần khó của nó: xác thực lúc bắt tay, client chậm, nối lại.
 
@@ -121,6 +143,9 @@ Không có transaction chung, nên dựa vào ba điều: thứ tự ghi cố đ
 | RabbitMQ chết | `intake` trả `503` để kênh gửi lại. Không trả `202` khi chưa chắc tin đã được lưu |
 | Hết 4 lần thử lại (khoảng 13 phút) | Tin nằm ở `inbound.dead`, không mất. Sửa xong nguyên nhân thì chạy lệnh dưới đây |
 | Trả lời: chết trước khi cập nhật ticket | Nhân viên bấm gửi lại, cùng `clientMessageId`, nên chỉ bước cập nhật ticket được làm lại |
+| Gửi email lỗi tạm thời | Thử lại sau 5 giây, 30 giây, 2 phút, 10 phút. Hết lượt thì báo lỗi kèm nút gửi lại |
+| Địa chỉ nhận từ chối thư | Báo lỗi ngay, ticket quay về "Cần trả lời" vì khách chưa nhận được gì |
+| `sender` chết khi đang gửi | Sau 60 giây tin được nhận lại. Chết đúng lúc máy chủ thư vừa nhận thì khách có thể nhận hai bản |
 | Database không phản hồi | Mỗi request có hạn 5 giây, sau đó trả `500` dạng JSON. Giao diện giữ bản nháp để gửi lại |
 | Lần gửi lại đến sau khi khách đã nhắn tiếp | Câu `UPDATE` có điều kiện thời gian nên không đè lên tin mới hơn |
 
@@ -145,13 +170,20 @@ Chạy ngày 01/01/2027 trên một máy Windows, mỗi dịch vụ một contai
 | Gửi khi RabbitMQ đang tắt | `503` sau 3 giây |
 | Tắt Redis | Đăng nhập và nhận tin vẫn chạy; bật lại thì client nhận `resync` |
 | Gửi 30 lần cùng lúc một `externalId` | Lưu đúng 1 tin |
+| Giết `sender` giữa lúc gửi 400 email, 3 lần | Mỗi lần đủ 400 thư, không trùng; thư dở dang chờ tới 60 giây |
+| Tắt máy chủ thư, trả lời 5 tin, bật lại | Đủ 5 thư, không trùng |
+| Tắt cả hai database, khách nhắn trong khung chat | `202`; tin hiện ra sau khi bật lại |
+| Hai khách mở chat với cùng một email | Không ai thấy tin của người kia |
 | Khởi động lại API khi đang mở giao diện | Trang tự nối lại và hiện tin đến trong lúc mất kết nối |
 
 Khi không có sự cố, sự kiện tới WebSocket sau khoảng 7 ms (trung vị của 30 lần) tính từ lúc kênh bắt đầu gửi tin, và tin hiện trên màn hình sau khoảng 0,17 giây. Phần lớn là 150 ms trình duyệt cố ý chờ để gộp sự kiện. Đây là số đo trên một máy, chưa phải load test.
 
 Lỗ hổng còn lại, biết trước và chấp nhận:
 
-- **Câu trả lời của nhân viên chưa được gửi ra kênh ngoài.** Nó chỉ được lưu và hiện trên giao diện. Chiều vào cũng chưa nối với Zalo, Facebook hay email thật: tên kênh hiện là nhãn do bên gọi API tự đặt.
+- **Zalo và Facebook chưa được nối.** Trả lời ở hai kênh này chỉ lưu trong hệ thống, giao diện ghi rõ như vậy.
+- Email mới chạy với Mailpit. Chưa thử với nhà cung cấp thư thật, STARTTLS hay đăng nhập SMTP.
+- Địa chỉ người gửi email giả mạo được. Khi chạy thật phải để dịch vụ nhận thư kiểm tra SPF, DKIM và DMARC.
+- Khung chat chưa hỗ trợ tệp đính kèm. Khách rời trang thì không được báo khi có trả lời.
 - Tin phải thử lại có thể được ghi sau tin gửi muộn hơn. Thứ tự hiển thị vẫn đúng vì sắp theo lúc `intake` nhận.
 - Ticket bị đóng trong lúc một tin đang chờ thử lại thì tin đó mở ticket mới, mang giờ cũ.
 - Chưa có cảnh báo khi `inbound.dead` có tin; phải tự mở trang quản trị RabbitMQ. Tuần 4 làm giám sát.
@@ -191,7 +223,7 @@ CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) chạy song song: unit
 ## Lộ trình
 
 1. **Luồng chính (xong):** nhận tin, tạo ticket, trả lời trên giao diện.
-2. **Bất đồng bộ và real time (xong):** RabbitMQ giữa nhận tin và xử lý, retry, dead-letter, chống trùng; Redis; WebSocket; tách `intake` và `worker`.
+2. **Bất đồng bộ và real time (xong):** RabbitMQ giữa nhận tin và xử lý, retry, dead-letter, chống trùng; Redis; WebSocket; tách `intake` và `worker`; gửi trả lời qua email và web chat.
 3. **AI agent và RAG:** phân loại ticket, soạn nháp trả lời từ tài liệu nội bộ, kèm bộ câu hỏi đánh giá. Nhân viên luôn duyệt trước khi gửi.
 4. **Chất lượng:** load test, giám sát, số liệu đo thật trong README.
 

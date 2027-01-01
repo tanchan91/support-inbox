@@ -9,6 +9,7 @@ Hợp đồng giữa các tiến trình. Muốn đổi thì sửa ở đây trư
 | `intake` | Nhận tin từ kênh ngoài, kiểm tra, đưa vào queue, trả `202` | RabbitMQ |
 | `worker` | Lấy tin từ queue, ghi ticket và tin nhắn | RabbitMQ, PostgreSQL, MongoDB, Redis |
 | `api` | API cho nhân viên và WebSocket | PostgreSQL, MongoDB, Redis |
+| `sender` | Gửi câu trả lời ra email, xem [channels.md](channels.md) | PostgreSQL, MongoDB, Redis, SMTP |
 | `migrate` | Chạy migration và tạo index một lần rồi thoát | PostgreSQL, MongoDB |
 
 `intake` không đụng database, nên database chết thì vẫn nhận được tin. `api` không đụng RabbitMQ. `api` và `worker` còn dùng chung database: đây là hai tiến trình của cùng một miền nghiệp vụ, không phải hai microservice độc lập hoàn toàn.

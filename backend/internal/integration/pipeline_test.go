@@ -74,7 +74,9 @@ func newQueues(t *testing.T, a *app, url string) *queues {
 	t.Cleanup(client.Close)
 	eventually(t, func() bool { return client.Ready(context.Background()) == nil })
 
-	srv := httptest.NewServer(intake.Routes(inboundToken, client, topology, logger))
+	srv := httptest.NewServer(intake.Routes(intake.Options{
+		InboundToken: inboundToken, ChatSecret: chatSecret, MailFrom: mailFrom.Address,
+	}, client, topology, logger))
 	t.Cleanup(srv.Close)
 	return &queues{app: a, topology: topology, client: client, intake: srv.URL, channel: channel}
 }

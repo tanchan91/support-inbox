@@ -1,64 +1,35 @@
-import { ArrowDown, MessageSquare } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { MessageSquare } from 'lucide-react'
+import { Fragment, useState } from 'react'
 import type { Message } from '@/api/types'
 import { EmptyState } from '@/components/EmptyState'
 import { ErrorNotice } from '@/components/ErrorNotice'
+import { NewMessagesButton } from '@/components/NewMessagesButton'
 import { Avatar } from '@/components/ui/avatar'
-import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useNow } from '@/hooks/useNow'
+import { useStickToBottom } from '@/hooks/useStickToBottom'
 import { cn } from '@/lib/cn'
 import { formatClock, formatFull } from '@/lib/time'
+import { deliveryToShow } from './delivery'
+import { DeliveryStatus } from './DeliveryStatus'
 import { groupMessages } from './groupMessages'
 import { MessageBody } from './MessageBody'
 import { useMessages } from './queries'
 
-// Being within this distance of the bottom still counts as reading the latest message.
-const NEAR_BOTTOM_PX = 48
-
 export function MessageList({ ticketId, customerEmail }: { ticketId: number; customerEmail: string }) {
   const messages = useMessages(ticketId)
   const now = useNow()
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const atBottomRef = useRef(true)
   const last = messages.data?.at(-1)
-  const lastId = last?.id
-  const lastIsOwn = last?.direction === 'outbound'
-  // id of the last message when the user scrolled up to read older messages; null while at the bottom.
-  const [leftAt, setLeftAt] = useState<string | null>(null)
-  const hasNew = leftAt !== null && lastId !== leftAt
+  const newestOutboundId = messages.data?.findLast((message) => message.direction === 'outbound')?.id
+  const { scrollRef, handleScroll, scrollToBottom, hasNew } = useStickToBottom({
+    latestId: last?.id,
+    latestIsOwn: last?.direction === 'outbound',
+    layoutKey: messages.data?.map((message) => message.delivery?.status).join() ?? '',
+  })
   // Messages that already exist when the ticket opens appear at once; only messages that arrive later get an animation.
   const [initialIds, setInitialIds] = useState<Set<string> | null>(null)
   if (initialIds === null && messages.data) {
     setInitialIds(new Set(messages.data.map((message) => message.id)))
-  }
-
-  function scrollToBottom() {
-    const element = scrollRef.current
-    if (element) element.scrollTop = element.scrollHeight
-  }
-
-  // Opening a ticket scrolls to the bottom. While reading older messages, do not scroll, unless the user just sent one.
-  useLayoutEffect(() => {
-    if (atBottomRef.current || lastIsOwn) scrollToBottom()
-  }, [lastId, lastIsOwn])
-
-  // A taller compose box shrinks the message area, so keep the last message in view.
-  useEffect(() => {
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(() => {
-      if (atBottomRef.current) scrollToBottom()
-    })
-    observer.observe(scrollRef.current!)
-    return () => observer.disconnect()
-  }, [])
-
-  function handleScroll() {
-    const element = scrollRef.current!
-    const distance = element.scrollHeight - element.scrollTop - element.clientHeight
-    atBottomRef.current = distance < NEAR_BOTTOM_PX
-    if (atBottomRef.current) setLeftAt(null)
-    else setLeftAt((old) => old ?? lastId ?? null)
   }
 
   return (
@@ -88,6 +59,7 @@ export function MessageList({ ticketId, customerEmail }: { ticketId: number; cus
                     messages={group}
                     customerEmail={customerEmail}
                     initialIds={initialIds}
+                    newestOutboundId={newestOutboundId}
                   />
                 ))}
               </section>
@@ -95,22 +67,19 @@ export function MessageList({ ticketId, customerEmail }: { ticketId: number; cus
           </div>
         )}
       </div>
-      {hasNew && (
-        <Button
-          className="absolute bottom-3 left-1/2 -translate-x-1/2 animate-rise rounded-full shadow-md"
-          onClick={scrollToBottom}
-        >
-          <ArrowDown className="size-4" aria-hidden="true" />
-          Tin mới
-        </Button>
-      )}
+      {hasNew && <NewMessagesButton onClick={scrollToBottom} />}
     </div>
   )
 }
 
-type GroupProps = { messages: Message[]; customerEmail: string; initialIds: Set<string> | null }
+type GroupProps = {
+  messages: Message[]
+  customerEmail: string
+  initialIds: Set<string> | null
+  newestOutboundId: string | undefined
+}
 
-function MessageGroup({ messages, customerEmail, initialIds }: GroupProps) {
+function MessageGroup({ messages, customerEmail, initialIds, newestOutboundId }: GroupProps) {
   const first = messages[0]
   const isOwn = first.direction === 'outbound'
   return (
@@ -130,19 +99,21 @@ function MessageGroup({ messages, customerEmail, initialIds }: GroupProps) {
         {!isOwn && <Avatar name={first.authorName} customerEmail={customerEmail} className="mt-1 size-7" />}
         <div className={cn('flex min-w-0 flex-1 flex-col gap-1', isOwn ? 'items-end' : 'items-start')}>
           {messages.map((message, index) => (
-            <p
-              key={message.id}
-              title={formatFull(message.createdAt)}
-              className={cn(
-                'max-w-[min(65ch,100%)] rounded-lg border px-3 py-2 leading-[1.55] wrap-anywhere whitespace-pre-wrap',
-                isOwn ? 'max-w-[min(65ch,calc(100%-36px))] border-transparent bg-primary-soft' : 'bg-background',
-                // Sharper corner on the speaker's side, only on the first message of a group.
-                index === 0 && (isOwn ? 'rounded-tr-xs' : 'rounded-tl-xs'),
-                initialIds && !initialIds.has(message.id) && 'animate-rise',
-              )}
-            >
-              <MessageBody body={message.body} />
-            </p>
+            <Fragment key={message.id}>
+              <p
+                title={formatFull(message.createdAt)}
+                className={cn(
+                  'max-w-[min(65ch,100%)] rounded-lg border px-3 py-2 leading-[1.55] wrap-anywhere whitespace-pre-wrap',
+                  isOwn ? 'max-w-[min(65ch,calc(100%-36px))] border-transparent bg-primary-soft' : 'bg-background',
+                  // Sharper corner on the speaker's side, only on the first message of a group.
+                  index === 0 && (isOwn ? 'rounded-tr-xs' : 'rounded-tl-xs'),
+                  initialIds && !initialIds.has(message.id) && 'animate-rise',
+                )}
+              >
+                <MessageBody body={message.body} />
+              </p>
+              {deliveryToShow(message, messages, newestOutboundId) && <DeliveryStatus message={message} />}
+            </Fragment>
           ))}
         </div>
       </div>

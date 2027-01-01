@@ -27,11 +27,14 @@ type Ticket struct {
 	LastMessagePreview string    `json:"lastMessagePreview"`
 	LastMessageAt      time.Time `json:"lastMessageAt"`
 	CreatedAt          time.Time `json:"createdAt"`
+	// CustomerRef is not exposed: on web chat it is the id of the customer's session.
+	CustomerRef string `json:"-"`
 }
 
 // Inbound is the data needed to open or update a ticket when a customer sends a message.
 type Inbound struct {
 	Channel       string
+	CustomerRef   string
 	CustomerEmail string
 	CustomerName  string
 	Subject       string

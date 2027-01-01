@@ -1,6 +1,6 @@
 import { X } from 'lucide-react'
 import { Dialog as Primitive } from 'radix-ui'
-import { useRef, type ReactNode } from 'react'
+import { useRef, type ReactNode, type RefObject } from 'react'
 import { cn } from '@/lib/cn'
 import { Button } from './button'
 
@@ -19,6 +19,8 @@ type Props = {
   side?: keyof typeof SIDES
   trigger?: ReactNode
   showHeader?: boolean
+  // Where focus goes on close, when the element that opened the dialog no longer exists (a menu item).
+  returnFocusTo?: RefObject<HTMLElement | null>
   children: ReactNode
 }
 
@@ -30,6 +32,7 @@ export function Dialog({
   side = 'center',
   trigger,
   showHeader = true,
+  returnFocusTo,
   children,
 }: Props) {
   // Remember the focused element so focus can return to it on close, even when opened with a shortcut.
@@ -51,7 +54,7 @@ export function Dialog({
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
-            returnFocus.current?.focus()
+            ;(returnFocusTo?.current ?? returnFocus.current)?.focus()
           }}
         >
           {showHeader ? (

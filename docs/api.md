@@ -22,14 +22,17 @@ Backend và frontend đều bám theo file này. Muốn đổi API thì sửa �
 | 404 | `not_found` | Không có ticket |
 | 409 | `ticket_closed` | Trả lời ticket đã đóng |
 | 409 | `open_ticket_exists` | Mở lại ticket khi khách đã có ticket khác chưa đóng trên cùng kênh |
+| 409 | `not_retryable` | Gửi lại một tin không ở trạng thái gửi lỗi |
 | 413 | `payload_too_large` | Body quá 64 KiB |
 | 429 | `too_many_attempts` | Đăng nhập sai quá nhiều lần; kèm header `Retry-After` (giây) |
+| 429 | `too_many_requests` | Khung chat gửi quá nhanh (nginx trả) |
 | 503 | `unavailable` | `intake` chưa đưa được tin vào queue, gửi lại cùng `externalId` là an toàn; hoặc `/readyz` khi một phụ thuộc chưa sẵn sàng |
 | 500 | `internal` | Lỗi khác; chi tiết chỉ nằm trong log |
 
 ## Xác thực
 
 - Nhân viên: JWT HS256 trong cookie `session` (`HttpOnly`, `SameSite=Strict`, `Path=/`, 12 giờ, `Secure` theo cấu hình). JavaScript không đọc được token.
+- Khách trong khung chat: cookie `chat_session`, xem [channels.md](channels.md).
 - Kênh gửi tin vào: header `X-Inbound-Token`, so sánh constant-time.
 
 ## Kiểu dữ liệu
@@ -59,8 +62,11 @@ type Message = {
   authorName: string;
   body: string;
   createdAt: string;
+  delivery?: { status: "pending" | "sent" | "failed" | "unsupported"; error?: "rejected" | "unreachable" }; // chỉ tin outbound
 };
 ```
+
+Ý nghĩa của `delivery`: [channels.md](channels.md).
 
 ## Endpoint
 
@@ -87,7 +93,8 @@ Body `{ "email", "password" }` → `200 { "user": User }` và đặt cookie.
 ```
 
 - Bắt buộc mọi trường trừ `subject` (mặc định `"(không có tiêu đề)"`).
-- Giới hạn theo rune: `externalId` 200, `channel` 32 (`[a-z0-9_-]+`), `customerEmail` 254, `customerName` 120, `subject` 200, `body` 10000. Email được trim và chuyển chữ thường; `body` chỉ toàn khoảng trắng là không hợp lệ.
+- `customerRef` tuỳ chọn: id của khách trên kênh đó, mặc định bằng `customerEmail`.
+- Giới hạn theo rune: `externalId` 200, `customerRef` 200, `channel` 32 (`[a-z0-9_-]+`), `customerEmail` 254, `customerName` 120, `subject` 200, `body` 10000. Email được trim và chuyển chữ thường; `body` chỉ toàn khoảng trắng là không hợp lệ.
 - Khách đang có ticket chưa đóng trên cùng kênh: tin được thêm vào ticket đó và ticket về `open`. Nếu không: tạo ticket mới.
 - `202 { "status": "accepted" }`: tin đã nằm an toàn trong queue, ticket sẽ xuất hiện sau đó. Không có `ticketId` vì lúc này ticket chưa được tạo.
 - `503 unavailable`: chưa nhận được, hãy gửi lại.
@@ -114,15 +121,21 @@ Body `{ "status": "open" | "closed" }` → `200 { "ticket": Ticket }`.
 - Mở lại ticket khi khách đã có ticket khác chưa đóng trên cùng kênh: `409` với code `open_ticket_exists`.
 
 ### `GET /api/tickets/{id}/messages`
-→ `200 { "messages": Message[] }`, cũ trước mới sau. Tuần 1 trả tối đa 500 tin mới nhất.
+→ `200 { "messages": Message[] }`, cũ trước mới sau, tối đa 500 tin mới nhất.
 
 ### `POST /api/tickets/{id}/messages`
 Body `{ "clientMessageId": "<uuid>", "body": "..." }` → `201 { "message": Message }`, ticket chuyển `pending`.
 - `body` tối đa 10000 rune, không được toàn khoảng trắng.
 - Gửi lại cùng `clientMessageId` cho cùng ticket: `200` với đúng tin đã lưu.
 
+### `POST /api/tickets/{id}/messages/{messageId}/retry`
+Gửi lại tin `failed`, xem [channels.md](channels.md).
+
+### Email vào và web chat
+`POST /api/inbound/email`, `POST|DELETE /api/inbound/chat/session`, `POST /api/inbound/chat/messages`, `GET /api/chat/messages`, `GET /api/chat/ws`: xem [channels.md](channels.md).
+
 ### `GET /api/ws`
 WebSocket báo thay đổi, xem [messaging.md](messaging.md).
 
 ### `GET /healthz`, `GET /readyz` (không có tiền tố `/api`)
-`healthz`: tiến trình còn sống → `200`. `readyz` → `200` khi phụ thuộc bắt buộc đều sẵn sàng, ngược lại `503`: `api` cần PostgreSQL và MongoDB; `intake` cần RabbitMQ; `worker` cần cả ba. Redis không tính, vì thiếu Redis hệ thống vẫn chạy được, chỉ kém tức thời.
+`healthz`: tiến trình còn sống → `200`. `readyz` → `200` khi phụ thuộc bắt buộc đều sẵn sàng, ngược lại `503`: `api` cần PostgreSQL và MongoDB; `intake` cần RabbitMQ; `worker` cần cả ba; `sender` cần PostgreSQL và MongoDB (không tính SMTP: máy chủ thư chết thì tin chờ thử lại). Redis không tính, vì thiếu Redis hệ thống vẫn chạy được, chỉ kém tức thời.

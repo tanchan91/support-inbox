@@ -1,5 +1,5 @@
 import { MutationCache, QueryCache, QueryClient, type DefaultOptions } from '@tanstack/react-query'
-import { ApiError } from './client'
+import { ApiError, shouldRetry } from './request'
 
 export const ME_KEY = ['me'] as const
 
@@ -21,13 +21,7 @@ export function createQueryClient(defaultOptions?: DefaultOptions): QueryClient 
     queryCache: new QueryCache({ onError: handleError }),
     mutationCache: new MutationCache({ onError: handleError }),
     defaultOptions: defaultOptions ?? {
-      queries: {
-        // Retrying a 4xx error is pointless too.
-        retry: (failureCount, error) => {
-          const isClientError = error instanceof ApiError && error.status >= 400 && error.status < 500
-          return !isClientError && failureCount < 2
-        },
-      },
+      queries: { retry: shouldRetry },
     },
   })
   return queryClient

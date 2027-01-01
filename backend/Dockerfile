@@ -16,5 +16,6 @@ FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/api /api
 COPY --from=build /out/intake /intake
 COPY --from=build /out/worker /worker
+COPY --from=build /out/sender /sender
 EXPOSE 8080
 ENTRYPOINT ["/api"]

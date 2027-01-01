@@ -1,7 +1,6 @@
 package inbox
 
 import (
-	"regexp"
 	"strings"
 
 	"support-inbox/backend/internal/inbound"
@@ -14,12 +13,10 @@ type ReplyInput struct {
 
 const previewRunes = 140
 
-var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-
 func (in ReplyInput) normalize() (ReplyInput, error) {
 	in.ClientMessageID = strings.ToLower(in.ClientMessageID)
 	errs := inbound.ValidationError{}
-	if !uuidPattern.MatchString(in.ClientMessageID) {
+	if !inbound.IsUUID(in.ClientMessageID) {
 		errs["clientMessageId"] = "phải là UUID"
 	}
 	errs.CheckText("body", in.Body, 10000)

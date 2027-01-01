@@ -26,8 +26,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	"support-inbox/backend/internal/auth"
+	"support-inbox/backend/internal/chat"
 	"support-inbox/backend/internal/conversation"
 	"support-inbox/backend/internal/database"
 	"support-inbox/backend/internal/inbound"
@@ -43,6 +45,12 @@ const (
 	agentPassword = "test-password"
 )
 
+// The two kinds of session are signed with different keys, like in production.
+var (
+	jwtSecret  = strings.Repeat("k", 32)
+	chatSecret = strings.Repeat("c", 32)
+)
+
 var logger = slog.New(slog.NewJSONHandler(io.Discard, nil))
 
 type app struct {
@@ -53,6 +61,9 @@ type app struct {
 	pool   *pgxpool.Pool
 	rdb    *redis.Client
 	hub    *realtime.Hub
+	mongo  *mongo.Database
+	// channel is this test's Redis pub/sub channel.
+	channel string
 	// inbox is the same service the worker uses.
 	inbox *inbox.Service
 }
@@ -133,16 +144,18 @@ func newApp(t *testing.T, opts options) *app {
 		_ = rdb.Close()
 	})
 
-	hub := realtime.NewHub()
+	hub, chatHub := realtime.NewHub(), realtime.NewHub()
 	channel := name + ":" + realtime.Channel
 	subscribeCtx, stopSubscribe := context.WithCancel(context.Background())
 	subscribed := make(chan struct{})
 	go func() {
 		defer close(subscribed)
-		realtime.Subscribe(subscribeCtx, rdb, channel, hub, logger)
+		fanout := realtime.Fanout{Agents: hub, Chat: chatHub, RefOf: chat.RefLookup(ticket.NewRepo(pool))}
+		realtime.Subscribe(subscribeCtx, rdb, channel, fanout, logger)
 	}()
 	t.Cleanup(func() {
 		hub.Close()
+		chatHub.Close()
 		stopSubscribe()
 		<-subscribed
 	})
@@ -158,7 +171,9 @@ func newApp(t *testing.T, opts options) *app {
 		Redis:       rdb,
 		RedisPrefix: name + ":",
 		Hub:         hub,
-		JWTSecret:   strings.Repeat("k", 32),
+		ChatHub:     chatHub,
+		JWTSecret:   jwtSecret,
+		ChatSecret:  chatSecret,
 		TrustProxy:  opts.trustProxy,
 		Logger:      logger,
 		Now:         opts.now,
@@ -173,6 +188,7 @@ func newApp(t *testing.T, opts options) *app {
 	must(t, err)
 	return &app{
 		name: name, url: srv.URL, client: &http.Client{Jar: jar, Timeout: 20 * time.Second}, pool: pool, rdb: rdb, hub: hub,
+		mongo: mongoDB, channel: channel,
 		inbox: inbox.NewService(ticket.NewRepo(pool), conversation.NewRepo(mongoDB),
 			realtime.NewPublisher(rdb, channel, logger), opts.now),
 	}

@@ -29,5 +29,11 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	}
 	defer client.Close()
 
-	return app.Serve(ctx, cfg.HTTPAddr, intake.Routes(cfg.InboundToken, client, topology, logger), logger)
+	handler := intake.Routes(intake.Options{
+		InboundToken: cfg.InboundToken,
+		ChatSecret:   cfg.ChatSecret,
+		CookieSecure: cfg.CookieSecure,
+		MailFrom:     cfg.MailFrom.Address,
+	}, client, topology, logger)
+	return app.Serve(ctx, cfg.HTTPAddr, handler, logger)
 }

@@ -14,6 +14,8 @@ import (
 
 	"support-inbox/backend/internal/app"
 	"support-inbox/backend/internal/auth"
+	"support-inbox/backend/internal/chat"
+	"support-inbox/backend/internal/chattoken"
 	"support-inbox/backend/internal/conversation"
 	"support-inbox/backend/internal/httpx"
 	"support-inbox/backend/internal/inbox"
@@ -32,7 +34,9 @@ type Deps struct {
 	// RedisPrefix goes before every key and channel so tests do not clash.
 	RedisPrefix  string
 	Hub          *realtime.Hub
+	ChatHub      *realtime.Hub
 	JWTSecret    string
+	ChatSecret   string
 	CookieSecure bool
 	TrustProxy   bool
 	Logger       *slog.Logger
@@ -52,7 +56,9 @@ func New(d Deps) (http.Handler, error) {
 	notifier := realtime.NewPublisher(d.Redis, d.RedisPrefix+realtime.Channel, d.Logger)
 	tickets := ticket.NewRepo(d.Postgres)
 	ticketHandler := ticket.NewHandler(ticket.NewService(tickets, notifier))
-	inboxHandler := inbox.NewHandler(inbox.NewService(tickets, conversation.NewRepo(d.Mongo), notifier, d.Now))
+	messages := conversation.NewRepo(d.Mongo)
+	inboxHandler := inbox.NewHandler(inbox.NewService(tickets, messages, notifier, d.Now))
+	chatHandler := chat.NewHandler(chattoken.New(d.ChatSecret, d.Now), tickets, messages, d.ChatHub)
 
 	user := authHandler.RequireUser
 	mux := http.NewServeMux()
@@ -73,7 +79,13 @@ func New(d Deps) (http.Handler, error) {
 	mux.HandleFunc("GET /api/tickets/{id}/messages", user(inboxHandler.ListMessages))
 	mux.HandleFunc("POST /api/tickets/{id}/messages", user(inboxHandler.Reply))
 
+	mux.HandleFunc("POST /api/tickets/{id}/messages/{messageId}/retry", user(inboxHandler.Retry))
+
 	mux.HandleFunc("GET /api/ws", user(realtime.Handler(d.Hub)))
+
+	// For customers: these check the chat cookie, never the agent session.
+	mux.HandleFunc("GET /api/chat/messages", chatHandler.Messages)
+	mux.HandleFunc("GET /api/chat/ws", chatHandler.Socket)
 
 	mux.HandleFunc("/", app.NotFound)
 

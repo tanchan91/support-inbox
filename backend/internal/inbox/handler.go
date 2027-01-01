@@ -44,6 +44,21 @@ func (h *Handler) Reply(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, status, map[string]conversation.Message{"message": msg})
 }
 
+// Retry must be wrapped by auth RequireUser.
+func (h *Handler) Retry(w http.ResponseWriter, r *http.Request) {
+	id, err := ticket.PathID(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	msg, err := h.service.Retry(r.Context(), id, r.PathValue("messageId"))
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]conversation.Message{"message": msg})
+}
+
 func (h *Handler) ListMessages(w http.ResponseWriter, r *http.Request) {
 	id, err := ticket.PathID(r)
 	if err != nil {
@@ -64,5 +79,12 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteError(w, r, httpx.Invalid("Dữ liệu không hợp lệ", invalid))
 		return
 	}
-	httpx.WriteError(w, r, ticket.HTTPError(err))
+	switch {
+	case errors.Is(err, conversation.ErrNotFound):
+		httpx.WriteError(w, r, httpx.NotFound("Không tìm thấy tin nhắn"))
+	case errors.Is(err, conversation.ErrNotRetryable):
+		httpx.WriteError(w, r, &httpx.Error{Status: http.StatusConflict, Code: "not_retryable", Message: "Chỉ gửi lại được tin đã gửi lỗi"})
+	default:
+		httpx.WriteError(w, r, ticket.HTTPError(err))
+	}
 }

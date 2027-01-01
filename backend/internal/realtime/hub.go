@@ -1,56 +1,98 @@
 package realtime
 
-import "sync"
+import (
+	"errors"
+	"sync"
+)
 
 // clientBuffer is how many events a client may lag behind before it is considered too
 // slow.
 const clientBuffer = 16
 
-// Hub broadcasts every event to all connected clients.
+var (
+	errHubClosed = errors.New("hub is closed")
+	errTopicFull = errors.New("too many connections")
+)
+
+// Hub holds the connected clients. Each one belongs to a topic: agents all share the
+// empty topic, a chat customer's topic is their ref.
 type Hub struct {
 	mu      sync.Mutex
-	clients map[chan []byte]struct{}
+	clients map[chan []byte]string
 	closed  bool
 	active  sync.WaitGroup
 }
 
 func NewHub() *Hub {
-	return &Hub{clients: map[chan []byte]struct{}{}}
+	return &Hub{clients: map[chan []byte]string{}}
 }
 
 // subscribe returns a client's queue; the queue is closed when the client must
-// disconnect. The caller must call done after it has closed the connection. ok is false
-// when the hub is closed.
-func (h *Hub) subscribe() (events <-chan []byte, done func(), ok bool) {
+// disconnect. The caller must call done after it has closed the connection. A limit of 0
+// means the topic can have any number of clients.
+func (h *Hub) subscribe(topic string, limit int) (events <-chan []byte, done func(), err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closed {
-		return nil, nil, false
+		return nil, nil, errHubClosed
+	}
+	if limit > 0 {
+		n := 0
+		for _, t := range h.clients {
+			if t == topic {
+				n++
+			}
+		}
+		if n >= limit {
+			return nil, nil, errTopicFull
+		}
 	}
 	ch := make(chan []byte, clientBuffer)
-	h.clients[ch] = struct{}{}
+	h.clients[ch] = topic
 	h.active.Add(1)
 	return ch, func() {
 		h.mu.Lock()
 		delete(h.clients, ch)
 		h.mu.Unlock()
 		h.active.Done()
-	}, true
+	}, nil
 }
 
-// broadcast never blocks: a client with a full queue is dropped so it does not slow
-// down the others. It will reconnect and reload the data on its own.
+// broadcast sends to every client.
 func (h *Hub) broadcast(event []byte) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for ch := range h.clients {
-		select {
-		case ch <- event:
-		default:
-			delete(h.clients, ch)
-			close(ch)
+		h.deliver(ch, event)
+	}
+}
+
+// publish sends to the clients of one topic only.
+func (h *Hub) publish(topic string, event []byte) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for ch, t := range h.clients {
+		if t == topic {
+			h.deliver(ch, event)
 		}
 	}
+}
+
+// deliver never blocks: a client with a full queue is dropped so it does not slow down
+// the others. It will reconnect and reload the data on its own. h.mu must be held.
+func (h *Hub) deliver(ch chan []byte, event []byte) {
+	select {
+	case ch <- event:
+	default:
+		delete(h.clients, ch)
+		close(ch)
+	}
+}
+
+func (h *Hub) isEmpty() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.clients) == 0
 }
 
 func (h *Hub) isClosed() bool {

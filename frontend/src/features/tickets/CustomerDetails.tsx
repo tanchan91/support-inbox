@@ -30,6 +30,9 @@ export function CustomerDetails({ ticket }: { ticket: Ticket }) {
           <p className="min-w-0 text-xs wrap-anywhere text-muted-foreground">{ticket.customerEmail}</p>
           <CopyEmailButton email={ticket.customerEmail} />
         </div>
+        {ticket.channel === 'web' && (
+          <p className="mt-1 text-xs text-muted-foreground">Email do khách tự nhập, chưa xác minh</p>
+        )}
       </div>
 
       <Section id="ticket-info" title="Ticket này">

@@ -15,6 +15,11 @@ export type Ticket = {
   createdAt: string
 }
 
+export type Delivery = {
+  status: 'pending' | 'sent' | 'failed' | 'unsupported'
+  error?: 'rejected' | 'unreachable'
+}
+
 export type Message = {
   id: string
   ticketId: number
@@ -22,6 +27,7 @@ export type Message = {
   authorName: string
   body: string
   createdAt: string
+  delivery?: Delivery
 }
 
 export type TicketPage = { tickets: Ticket[]; nextCursor: string | null }

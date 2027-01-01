@@ -31,6 +31,7 @@ type MessageStore interface {
 	FindByExternalID(ctx context.Context, channel, externalID string) (conversation.Message, error)
 	FindByClientID(ctx context.Context, ticketID int64, clientMessageID string) (conversation.Message, error)
 	ListByTicket(ctx context.Context, ticketID int64, limit int) ([]conversation.Message, error)
+	Retry(ctx context.Context, ticketID int64, messageID string, now time.Time) (conversation.Message, error)
 }
 
 // Notifier tells the open clients that a ticket has just changed. It returns no error:
@@ -87,6 +88,7 @@ func (s *Service) store(ctx context.Context, in inbound.Message, at time.Time) (
 	// 2. Write the ticket first because the message needs a ticketId.
 	t, err := s.tickets.UpsertActive(ctx, ticket.Inbound{
 		Channel:       in.Channel,
+		CustomerRef:   in.CustomerRef,
 		CustomerEmail: in.CustomerEmail,
 		CustomerName:  in.CustomerName,
 		Subject:       in.Subject,
@@ -155,6 +157,7 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, author Author, in R
 
 	// Write the message first: a ticket that changes status late is better than one that
 	// says "replied" with no message.
+	at := timestamp(s.now())
 	msg, err = s.messages.Insert(ctx, conversation.Message{
 		TicketID:        ticketID,
 		Direction:       conversation.Outbound,
@@ -163,7 +166,8 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, author Author, in R
 		AuthorName:      author.Name,
 		AuthorID:        author.ID,
 		Body:            in.Body,
-		CreatedAt:       timestamp(s.now()),
+		CreatedAt:       at,
+		Delivery:        newDelivery(t.Channel, t.CustomerRef, at),
 	})
 	if errors.Is(err, conversation.ErrDuplicate) {
 		existing, err := s.messages.FindByClientID(ctx, ticketID, in.ClientMessageID)
@@ -186,8 +190,12 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, author Author, in R
 // two writes. MarkReplied is conditional, so it does nothing if the ticket already has a
 // newer message.
 func (s *Service) replayReply(ctx context.Context, m conversation.Message) (conversation.Message, bool, error) {
-	if err := s.tickets.MarkReplied(ctx, m.TicketID, preview(m.Body), m.CreatedAt); err != nil {
-		return conversation.Message{}, false, fmt.Errorf("mark ticket replied: %w", err)
+	// A failed delivery has reopened the ticket on purpose; marking it replied again
+	// would hide that the customer got nothing.
+	if m.Delivery == nil || m.Delivery.Status != conversation.DeliveryFailed {
+		if err := s.tickets.MarkReplied(ctx, m.TicketID, preview(m.Body), m.CreatedAt); err != nil {
+			return conversation.Message{}, false, fmt.Errorf("mark ticket replied: %w", err)
+		}
 	}
 	s.notifier.TicketChanged(ctx, m.TicketID)
 	return m, false, nil

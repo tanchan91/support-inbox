@@ -1,5 +1,5 @@
 import { CircleAlert } from 'lucide-react'
-import { ApiError } from '@/api/client'
+import { ApiError } from '@/api/request'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/cn'
 

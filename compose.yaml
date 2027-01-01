@@ -3,7 +3,7 @@ name: support-inbox
 # Run locally: docker compose up --build
 # All ports are bound to 127.0.0.1 only. Do not use these default values in a real environment.
 
-# The four backend processes share one image. Only migrate has a build, so the image is built only once.
+# The backend processes share one image. Only migrate has a build, so the image is built only once.
 x-backend: &backend
   image: support-inbox-backend
   pull_policy: never
@@ -79,6 +79,18 @@ services:
       retries: 20
       start_period: 5s
 
+  mailpit:
+    # Fake mail server: it accepts every message and delivers none. Its web UI is at http://localhost:8025.
+    image: axllent/mailpit:v1.28
+    restart: unless-stopped
+    environment:
+      # Chaos is only for failure drills, such as SMTP errors; keep it off otherwise.
+      MP_ENABLE_CHAOS: "${MAILPIT_CHAOS:-false}"
+      MP_MAX_MESSAGES: "500"
+    # SMTP (1025) is not published: only the sender reaches it, over the compose network.
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+
   migrate:
     <<: *backend
     build: ./backend
@@ -112,6 +124,8 @@ services:
       REDIS_URL: "${REDIS_URL:-redis://redis:6379/0}"
       JWT_SECRET: "${JWT_SECRET:-local-only-jwt-secret-change-me-32bytes}"
       COOKIE_SECURE: "${COOKIE_SECURE:-false}"
+      # Verifies the chat cookie. Must differ from JWT_SECRET.
+      CHAT_SECRET: "${CHAT_SECRET:-local-only-chat-secret-change-me-32bytes}"
       # The API runs behind nginx, so it trusts the client address that nginx forwards.
       TRUST_PROXY: "true"
     ports:
@@ -133,6 +147,9 @@ services:
       HTTP_ADDR: ":8080"
       RABBITMQ_URL: "${RABBITMQ_URL:-amqp://support:local-only-rabbitmq-password@rabbitmq:5672/}"
       INBOUND_TOKEN: "${INBOUND_TOKEN:-local-inbound-token}"
+      CHAT_SECRET: "${CHAT_SECRET:-local-only-chat-secret-change-me-32bytes}"
+      COOKIE_SECURE: "${COOKIE_SECURE:-false}"
+      MAIL_FROM: "${MAIL_FROM:-Hỗ trợ <support@example.com>}"
     # Do not publish a port: nginx is the only way into intake.
     healthcheck:
       test: ["CMD", "/intake", "healthcheck"]
@@ -162,6 +179,35 @@ services:
     stop_grace_period: 30s
     healthcheck:
       test: ["CMD", "/worker", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  sender:
+    <<: *backend
+    entrypoint: ["/sender"]
+    # No container_name so that --scale sender=2 works; the outbox lets several senders share the work.
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+    environment:
+      HTTP_ADDR: ":8080"
+      DATABASE_URL: "${DATABASE_URL:-postgres://support:local-only-postgres-password@postgres:5432/support_inbox?sslmode=disable}"
+      MONGO_URI: "${MONGO_URI:-mongodb://mongo:27017}"
+      MONGO_DATABASE: "${MONGO_DATABASE:-support_inbox}"
+      REDIS_URL: "${REDIS_URL:-redis://redis:6379/0}"
+      MAIL_FROM: "${MAIL_FROM:-Hỗ trợ <support@example.com>}"
+      SMTP_ADDR: "${SMTP_ADDR:-mailpit:1025}"
+      SMTP_USERNAME: "${SMTP_USERNAME:-}"
+      SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
+      SMTP_TLS: "${SMTP_TLS:-none}"
+    # A send in progress may take up to 20 seconds, so allow it to finish before stopping.
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "/sender", "healthcheck"]
       interval: 10s
       timeout: 3s
       retries: 10

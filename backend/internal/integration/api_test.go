@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -52,7 +53,8 @@ func TestTicketLifecycle(t *testing.T) {
 	}
 	a.do(t, "POST", path+"/messages", reply, 201, &sent)
 	a.do(t, "POST", path+"/messages", reply, 200, &resent)
-	if resent.Message != sent.Message {
+	// DeepEqual because Delivery is a pointer.
+	if !reflect.DeepEqual(resent.Message, sent.Message) {
 		t.Fatalf("resent: %+v vs %+v", resent.Message, sent.Message)
 	}
 	if got := a.ticket(t, first.TicketID); got.Status != ticket.StatusPending || got.LastMessagePreview != "Chào bạn" {
@@ -166,8 +168,8 @@ func TestPaginationWithEqualTimestamps(t *testing.T) {
 	for i, offset := range []time.Duration{0, 0, 0, 0, 0, time.Microsecond, 2 * time.Microsecond} {
 		var id int64
 		err := a.pool.QueryRow(context.Background(), `
-			INSERT INTO tickets (channel, customer_email, customer_name, subject, last_message_at)
-			VALUES ('web', $1, 'P', 'P', $2) RETURNING id`,
+			INSERT INTO tickets (channel, customer_email, customer_ref, customer_name, subject, last_message_at)
+			VALUES ('web', $1, $1, 'P', 'P', $2) RETURNING id`,
 			fmt.Sprintf("p%d@example.com", i), fixed.Add(offset)).Scan(&id)
 		must(t, err)
 		want[id] = true
@@ -199,8 +201,8 @@ func (a *app) insertTicket(t *testing.T, email, name, subject, preview, status s
 	t.Helper()
 	var id int64
 	err := a.pool.QueryRow(context.Background(), `
-		INSERT INTO tickets (channel, customer_email, customer_name, subject, last_message_preview, status, last_message_at)
-		VALUES ('web', $1, $2, $3, $4, $5, $6) RETURNING id`,
+		INSERT INTO tickets (channel, customer_email, customer_ref, customer_name, subject, last_message_preview, status, last_message_at)
+		VALUES ('web', $1, $1, $2, $3, $4, $5, $6) RETURNING id`,
 		email, name, subject, preview, status, at).Scan(&id)
 	must(t, err)
 	return id

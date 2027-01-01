@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"errors"
 	"strconv"
 	"time"
 
@@ -41,6 +42,11 @@ func (t *Tokens) Verify(token string) (userID int64, expiresAt time.Time, err er
 	)
 	if err != nil {
 		return 0, time.Time{}, err
+	}
+	// Agent tokens carry no audience. Refusing any audience keeps a customer's chat token
+	// from working here, even if both kinds were signed with the same key.
+	if len(claims.Audience) != 0 {
+		return 0, time.Time{}, errors.New("token is meant for another audience")
 	}
 	userID, err = strconv.ParseInt(claims.Subject, 10, 64)
 	return userID, claims.ExpiresAt.Time, err

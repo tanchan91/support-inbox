@@ -2,6 +2,8 @@ export type RealtimeEvent =
   | { type: 'ready' }
   | { type: 'resync' }
   | { type: 'ticket.changed'; ticketId: number }
+  // Customer chat only: it has one conversation, so no id is needed.
+  | { type: 'changed' }
 
 const FIRST_DELAY_MS = 1000
 const MAX_DELAY_MS = 30_000
@@ -19,7 +21,7 @@ export function parseEvent(data: unknown): RealtimeEvent | null {
   if (typeof value !== 'object' || value === null) return null
 
   const { type, ticketId } = value as { type?: unknown; ticketId?: unknown }
-  if (type === 'ready' || type === 'resync') return { type }
+  if (type === 'ready' || type === 'resync' || type === 'changed') return { type }
   if (type === 'ticket.changed' && typeof ticketId === 'number') return { type, ticketId }
   return null
 }

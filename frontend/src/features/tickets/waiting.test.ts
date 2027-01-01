@@ -29,3 +29,14 @@ describe('thời gian khách chờ', () => {
     expect(waitingLabel(undefined, now)).toBeNull()
   })
 })
+
+describe('tin trả lời gửi lỗi', () => {
+  it('không tính là đã trả lời', () => {
+    const failed = makeMessage({
+      createdAt: '2027-01-01T09:55:00Z',
+      direction: 'outbound',
+      delivery: { status: 'failed', error: 'rejected' },
+    })
+    expect(waitingLabel([inbound('2027-01-01T09:51:00Z'), failed], now)).toBe('chờ 9 phút')
+  })
+})
